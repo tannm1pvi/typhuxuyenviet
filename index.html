@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="vi"><head><meta charset="utf-8">
 <title>Tỷ phú Xuyên Việt</title>
-<meta name="claude:search" content="Game cờ tỷ phú 3D tiếng Việt chơi một mình với 1 đến 3 đối thủ máy, ba mức độ khó. Bàn cờ 32 ô địa danh Việt Nam đặt trên bàn sơn mài đỏ, giữa bàn là vịnh đá vôi có thuyền buồm, xúc xắc lăn, camera bám quân cờ. Người chơi mua đất, đấu giá, trao đổi, xây nhà và thu tiền thuê. 3D Vietnamese property trading board game against computer opponents.">
+<meta name="claude:search" content="Game cờ tỷ phú 3D tiếng Việt chơi một mình với 1 đến 3 đối thủ máy, ba mức độ khó. Bàn cờ luật chuẩn 40 ô hoặc bàn nhanh 32 ô, địa danh Việt Nam, đặt trên bàn sơn mài đỏ, giữa bàn là vịnh đá vôi có thuyền buồm, xúc xắc lăn, camera bám quân cờ. Người chơi mua đất, đấu giá, trao đổi, xây nhà và thu tiền thuê. 3D Vietnamese property trading board game against computer opponents.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Be+Vietnam+Pro:wght@400;500;700&display=swap">
 <style>
@@ -34,6 +34,7 @@ header button{background:#2b0b0dcc;color:#fff;font-weight:500;padding-inline:13p
 #say h2{font-size:25px}#say p{margin:4px 0 0}.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#say .row button{flex:1 1 auto}
 .deed{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}.deed h2{background:var(--g);color:#fff;padding:8px 12px}
 .deed div{display:grid;grid-template-columns:repeat(5,1fr);text-align:center;font-size:13px;padding:7px 2px}.deed div b{display:block;font-size:16px}
+#cut{grid-row:3;align-self:end;justify-self:center;background:#2b0b0de6;color:#fff}#cut[aria-pressed=true]{background:#f4b629;color:#2b1512}#cut[hidden]{display:none}
 #log{position:absolute;right:12px;bottom:14px;width:270px;margin:0;padding:8px 12px;list-style:none;background:#2b0b0dcc;color:#fff;border-radius:12px;font-size:14px;display:none}#log li{padding:3px 0}#log li:not(:first-child){color:#e3c6bf}
 dialog{border:0;border-radius:16px;background:var(--card);color:var(--ink);padding:20px;width:min(560px,calc(100vw - 24px));max-height:88dvh;overflow:auto}dialog::backdrop{background:#1d0607b0}
 dialog h2{font-size:28px}dialog h3{font-size:19px;margin-top:14px}
@@ -47,127 +48,169 @@ dialog h2{font-size:28px}dialog h3{font-size:19px;margin-top:14px}
 </style>
 <canvas id="cv" aria-label="Bàn cờ 3D. Kéo để xoay, cuộn để phóng to, bấm vào ô để xem."></canvas>
 <div id="hud"><header><h1>Tỷ phú Xuyên Việt</h1><button id="bAll">Các ô</button><button id="bCam" aria-pressed="true">Bám quân</button><button id="bSnd" aria-pressed="true">Âm thanh</button><button id="bSet">Tùy chọn</button></header>
-<div id="ps"></div><div id="say" aria-live="polite"><h2>Đang bày bàn cờ</h2></div></div><ul id="log"></ul>
+<div id="ps"></div><button id="cut" hidden aria-pressed="false">Chen vào lượt</button><div id="say" aria-live="polite"><h2>Đang bày bàn cờ</h2></div></div><ul id="log"></ul>
 <dialog id="dlg"></dialog>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script id="engine">
 /* ===== LUẬT CHƠI + AI: không đụng tới giao diện ===== */
-const GR=[ // nhóm đất: tên, màu, giá một căn nhà
- {n:'Tây Bắc',c:'#8a5636',h:50},{n:'Tây Nguyên',c:'#2f9e55',h:50},{n:'Miền Tây',c:'#e0912a',h:100},
- {n:'Cố đô miền Trung',c:'#7d4bb3',h:100},{n:'Biển xanh',c:'#1c87cf',h:150},{n:'Đô thị lớn',c:'#cf2f4b',h:200}];
-const P=(g,n,price)=>({k:'land',g,n,price}),S=(n,ic)=>({k:'st',n,ic,price:150}),Q={k:'card',n:'Cơ duyên'};
-const C=[{k:'go',n:'Xuất phát'},P(0,'Hà Giang',60),Q,P(0,'Sa Pa',70),S('Ga Hà Nội','train'),P(0,'Điện Biên',80),{k:'tax',n:'Thuế',amt:120},P(1,'Kon Tum',100),
- {k:'jail',n:'Trạm giữ xe'},P(1,'Pleiku',110),P(1,'Đà Lạt',130),Q,S('Cái Lân','ship'),P(2,'Cà Mau',150),P(2,'Cần Thơ',160),P(2,'Phú Quốc',180),
- {k:'rest',n:'Quán nghỉ'},P(3,'Vinh',200),Q,P(3,'Huế',210),S('Cam Ranh','plane'),P(3,'Hội An',230),P(4,'Hạ Long',250),P(4,'Nha Trang',260),
- {k:'goj',n:'Bị giữ xe'},P(4,'Đà Nẵng',280),P(5,'Hồ Gươm',330),Q,S('Tân Sơn Nhất','plane'),P(5,'Thủ Thiêm',350),{k:'tax',n:'Phí xa xỉ',amt:100},P(5,'Bến Thành',400)];
-const N=C.length,SALARY=200,FINE=50,MUL=[1,5,14,30,42],inG=g=>C.flatMap((c,i)=>c.g===g?[i]:[]),GI=GR.map((_,g)=>inG(g)),ST=C.flatMap((c,i)=>c.k==='st'?[i]:[]);
+// Hai chế độ: std = luật chuẩn 40 ô, quick = bàn nhanh 32 ô
+const P=(g,n,price,r)=>({k:'land',g,n,price,r}),X=(k,n,price,ic)=>({k,n,ic,price}),KC=d=>({k:'card',d,n:d?'Khí vận':'Cơ hội'}),GO={k:'go',n:'Xuất phát'},JAIL={k:'jail',n:'Nhà tù'},REST={k:'rest',n:'Quán nghỉ'},GOJ={k:'goj',n:'Vào tù'},TAX=(n,amt)=>({k:'tax',n,amt});
+const MODES={
+quick:{cash:1200,top:4,GR:[{n:'Tây Bắc',c:'#8a5636',h:50,s:0},{n:'Tây Nguyên',c:'#2f9e55',h:50,s:1},{n:'Miền Tây',c:'#e0912a',h:100,s:2},{n:'Cố đô miền Trung',c:'#7d4bb3',h:100,s:3},{n:'Biển xanh',c:'#1c87cf',h:150,s:4},{n:'Đô thị lớn',c:'#cf2f4b',h:200,s:5}],
+ C:[GO,P(0,'Hà Giang',60),KC(0),P(0,'Sa Pa',70),X('st','Ga Hà Nội',150,'train'),P(0,'Điện Biên',80),TAX('Thuế',120),P(1,'Kon Tum',100),JAIL,P(1,'Pleiku',110),P(1,'Đà Lạt',130),KC(0),X('st','Cái Lân',150,'ship'),P(2,'Cà Mau',150),P(2,'Cần Thơ',160),P(2,'Phú Quốc',180),
+  REST,P(3,'Vinh',200),KC(0),P(3,'Huế',210),X('st','Cam Ranh',150,'plane'),P(3,'Hội An',230),P(4,'Hạ Long',250),P(4,'Nha Trang',260),GOJ,P(4,'Đà Nẵng',280),P(5,'Hồ Gươm',330),KC(0),X('st','Tân Sơn Nhất',150,'plane'),P(5,'Thủ Thiêm',350),TAX('Phí xa xỉ',100),P(5,'Bến Thành',400)]},
+std:{cash:1500,top:5,houses:32,hotels:12,GR:[{n:'Tây Bắc',c:'#8a5636',h:50,s:0},{n:'Tây Nguyên',c:'#2f9e55',h:50,s:1},{n:'Miền Tây',c:'#e0912a',h:100,s:2},{n:'Bắc Trung Bộ',c:'#12919a',h:100,s:6},{n:'Miền di sản',c:'#7d4bb3',h:150,s:3},{n:'Biển xanh',c:'#1c87cf',h:150,s:4},{n:'Nghỉ dưỡng',c:'#d65a93',h:200,s:7},{n:'Đô thị lớn',c:'#cf2f4b',h:200,s:5}],
+ C:[GO,P(0,'Hà Giang',60,[2,10,30,90,160,250]),KC(1),P(0,'Điện Biên',60,[4,20,60,180,320,450]),TAX('Thuế thu nhập',200),X('st','Ga Hà Nội',200,'train'),P(1,'Kon Tum',100,[6,30,90,270,400,550]),KC(0),P(1,'Pleiku',100,[6,30,90,270,400,550]),P(1,'Buôn Mê',120,[8,40,100,300,450,600]),
+  JAIL,P(2,'Cà Mau',140,[10,50,150,450,625,750]),X('ut','Điện lực',150,'bolt'),P(2,'Bến Tre',140,[10,50,150,450,625,750]),P(2,'Cần Thơ',160,[12,60,180,500,700,900]),X('st','Cái Lân',200,'ship'),P(3,'Thanh Hóa',180,[14,70,200,550,750,950]),KC(1),P(3,'Vinh',180,[14,70,200,550,750,950]),P(3,'Đồng Hới',200,[16,80,220,600,800,1000]),
+  REST,P(4,'Ninh Bình',220,[18,90,250,700,875,1050]),KC(0),P(4,'Huế',220,[18,90,250,700,875,1050]),P(4,'Hội An',240,[20,100,300,750,925,1100]),X('st','Cam Ranh',200,'plane'),P(5,'Quy Nhơn',260,[22,110,330,800,975,1150]),P(5,'Hạ Long',260,[22,110,330,800,975,1150]),X('ut','Nước sạch',150,'drop'),P(5,'Nha Trang',280,[24,120,360,850,1025,1200]),
+  GOJ,P(6,'Đà Lạt',300,[26,130,390,900,1100,1275]),P(6,'Đà Nẵng',300,[26,130,390,900,1100,1275]),KC(1),P(6,'Phú Quốc',320,[28,150,450,1000,1200,1400]),X('st','Tân Sơn Nhất',200,'plane'),KC(0),P(7,'Hồ Gươm',350,[35,175,500,1100,1300,1500]),TAX('Thuế xa xỉ',100),P(7,'Bến Thành',400,[50,200,600,1400,1700,2000])]}};
+const SALARY=200,FINE=50,MUL=[1,5,14,30,42];
+let MD,GR,C,N,GI,ST,UT,TOP,JP;
+function setMode(m){MD=m;({GR,C,top:TOP}=MODES[m]);N=C.length;GI=GR.map((_,g)=>C.flatMap((c,i)=>c.g===g?[i]:[]));ST=C.flatMap((c,i)=>c.k==='st'?[i]:[]);UT=C.flatMap((c,i)=>c.k==='ut'?[i]:[]);JP=C.indexOf(JAIL)}
+setMode('std');
 const CARDS=[{x:'Video du lịch của bạn lên xu hướng, nhận 100.',m:100},{x:'Bán được mẻ cà phê đầu mùa, nhận 80.',m:80},{x:'Trúng lô tô hội chợ, nhận 50.',m:50},{x:'Hoàn cọc tiền thuê nhà, nhận 120.',m:120},
- {x:'Xe thủng lốp giữa đèo, trả 40.',m:-40},{x:'Đãi cả đoàn ăn hải sản, trả 90.',m:-90},{x:'Bão làm tốc mái: trả 30 cho mỗi căn nhà.',fix:30},
- {x:'Vé giờ chót: bay thẳng tới Đà Lạt.',to:10},{x:'Chợ đêm gọi tên: đi tới Bến Thành.',to:31},{x:'Quay lại điểm Xuất phát.',to:0},{x:'Đỗ xe sai chỗ: vào Trạm giữ xe.',jail:1},{x:'Nhận giấy ra trạm miễn phí, giữ lại dùng sau.',free:1}];
+ {x:'Xe thủng lốp giữa đèo, trả 40.',m:-40},{x:'Đãi cả đoàn ăn hải sản, trả 90.',m:-90},{x:'Bão làm tốc mái: trả 30 cho mỗi căn nhà.',fix:[30,120]},
+ {x:'Vé giờ chót: bay thẳng tới Đà Lạt.',to:10},{x:'Chợ đêm gọi tên: đi tới Bến Thành.',to:31},{x:'Quay lại điểm Xuất phát.',to:0},{x:'Vượt đèn đỏ rồi cãi lại: vào tù.',jail:1},{x:'Có luật sư quen: giữ thẻ này để ra tù miễn phí.',free:1}];
+// Luật chuẩn: hai bộ thẻ, mỗi bộ 16 lá, rút lần lượt
+const DECK=[[{x:'Mừng khai trương chợ mới: đi tới Bến Thành.',to:39},{x:'Về lại điểm Xuất phát.',to:0},{x:'Theo đoàn famtrip: đi tới Hội An.',to:24},{x:'Đặc sản gọi mời: đi tới Cà Mau.',to:11},{x:'Lỡ chuyến: đi tới bến gần nhất. Bến có chủ thì trả gấp đôi.',near:'st'},{x:'Đổi tuyến gấp: đi tới bến gần nhất. Bến có chủ thì trả gấp đôi.',near:'st'},{x:'Sự cố hạ tầng: tới Điện lực hoặc Nước sạch gần nhất. Có chủ thì trả 10 lần xúc xắc.',near:'ut'},{x:'Ngân hàng chia lãi, nhận 50.',m:50},
+ {x:'Có luật sư quen: giữ thẻ này để ra tù miễn phí.',free:1},{x:'Quên hành lý, lùi lại 3 ô.',back:3},{x:'Vượt đèn đỏ rồi cãi lại: vào tù.',jail:1},{x:'Sửa sang toàn bộ: 25 mỗi nhà, 100 mỗi khách sạn.',fix:[25,100]},{x:'Chạy quá tốc độ, phạt 15.',m:-15},{x:'Tàu đêm khởi hành: đi tới Ga Hà Nội.',to:5},{x:'Bạn làm trưởng đoàn, bao mỗi người 50.',each:-50},{x:'Căn nhà cho thuê sinh lời, nhận 150.',m:150}],
+[{x:'Về lại điểm Xuất phát.',to:0},{x:'Ngân hàng tính nhầm có lợi cho bạn, nhận 200.',m:200},{x:'Đi khám sức khỏe, trả 50.',m:-50},{x:'Bán cổ phiếu có lời, nhận 50.',m:50},{x:'Được ân xá: giữ thẻ này để ra tù miễn phí.',free:1},{x:'Bị bắt quả tang trốn vé: vào tù.',jail:1},{x:'Quỹ du lịch đáo hạn, nhận 100.',m:100},{x:'Hoàn thuế, nhận 20.',m:20},
+ {x:'Sinh nhật bạn, mỗi người mừng 10.',each:10},{x:'Bảo hiểm đáo hạn, nhận 100.',m:100},{x:'Đóng viện phí, trả 100.',m:-100},{x:'Đóng học phí, trả 50.',m:-50},{x:'Tiền công tư vấn, nhận 25.',m:25},{x:'Đóng góp làm đường: 40 mỗi nhà, 115 mỗi khách sạn.',fix:[40,115]},{x:'Giải nhì thi ảnh đẹp, nhận 10.',m:10},{x:'Được thừa kế, nhận 100.',m:100}]];
 // Mỗi mức độ khó là một bộ tham số
 const LV=[{n:'Dễ',buy:.6,trade:.08,fair:0,bid:.7,build:.35},{n:'Vừa',buy:1,trade:.2,fair:.4,bid:.95,build:.8},{n:'Khó',buy:1,trade:.45,fair:.7,bid:1.1,build:1}];
-const NAMES=['Bạn','Cô Sen','Chú Lân','Dì Mây'],rnd=n=>Math.floor(Math.random()*n);
-function newGame(n,level,limit){return{ps:Array.from({length:n+1},(_,i)=>({n:NAMES[i],ai:i?level:null,cash:1200,pos:0,jail:0,free:0,out:0})),own:Array(N).fill(null),lv:Array(N).fill(0),mo:Array(N).fill(0),
- turn:0,phase:'roll',dice:[3,4],dbl:0,again:false,round:1,limit,debt:null,auc:null,offer:null,card:null,tried:false,cool:{},no:{},win:null,note:'',log:[],tr:[]}}
+const NAMES=['Bạn','Cô Sen','Chú Lân','Dì Mây'],rnd=n=>Math.floor(Math.random()*n),shuffle=a=>{for(let i=a.length;i>1;){const j=rnd(i--);[a[i],a[j]]=[a[j],a[i]]}return a};
+function newGame(n,level,limit,mode='std'){setMode(mode);const G={mode,dk:mode==='std'?DECK.map(d=>shuffle(d.map((_,i)=>i))):null,aq:[],ps:Array.from({length:n+1},(_,i)=>({n:NAMES[i],ai:i?level:null,cash:MODES[mode].cash,pos:0,jail:0,free:0,fd:[],out:0})),own:Array(N).fill(null),lv:Array(N).fill(0),mo:Array(N).fill(0),
+ turn:0,phase:'roll',dice:[3,4],dbl:0,again:false,round:1,limit,debt:null,auc:null,offer:null,card:null,tried:false,cool:{},no:{},win:null,note:'',log:[],tr:[],place:null};
+ if(mode==='std'){let l=G.ps.map((_,i)=>i),v;do{v=l.map(()=>2+rnd(6)+rnd(6));l.forEach((i,k)=>say(G,`${G.ps[i].n} tung ${v[k]} chọn người đi đầu`));const m=Math.max(...v);l=l.filter((_,k)=>v[k]===m)}while(l.length>1);G.turn=l[0];G.note=(l[0]?G.ps[l[0]].n+' tung':'Bạn tung')+' cao nhất nên đi đầu.'}
+ return G}
 const say=(G,x)=>{G.log.unshift(x);G.log.length>60&&G.log.pop()};
-const actor=G=>G.offer?G.offer.to:G.auc?G.auc.act[G.auc.k]:G.turn;
+const actor=G=>G.offer?G.offer.to:G.place?G.place.w:G.auc?G.auc.act[G.auc.k]:G.turn;
 const owns=(G,w)=>C.flatMap((c,i)=>G.own[i]===w?[i]:[]);
 const full=(G,g)=>{const o=G.own[GI[g][0]];return o!==null&&GI[g].every(i=>G.own[i]===o)};
 const built=(G,i)=>C[i].k==='land'&&GI[C[i].g].some(j=>G.lv[j]);
-function rent(G,i){const c=C[i],o=G.own[i];if(o===null||G.mo[i])return 0;
- if(c.k==='st')return 25*2**(ST.filter(j=>G.own[j]===o).length-1);
- const b=Math.round(c.price*.09);return G.lv[i]?b*MUL[G.lv[i]]:full(G,c.g)?b*2:b}
+const rentOf=(i,l)=>C[i].r?C[i].r[l]:Math.round(C[i].price*.09)*MUL[l];
+function rent(G,i,x){const c=C[i],o=G.own[i];if(o===null||G.mo[i])return 0;
+ if(c.k==='st')return 25*2**(ST.filter(j=>G.own[j]===o).length-1)*(x?2:1);
+ if(c.k==='ut')return(G.dice[0]+G.dice[1])*(x||UT.every(j=>G.own[j]===o)?10:4);
+ return rentOf(i,G.lv[i])*(!G.lv[i]&&full(G,c.g)?2:1)}
+// kho nhà của ngân hàng (chỉ giới hạn ở luật chuẩn)
+const stock=G=>{const m=MODES[MD];return m.houses?[m.houses-G.lv.reduce((s,l)=>s+(l<5?l:0),0),m.hotels-G.lv.filter(l=>l===5).length]:[1e9,1e9]};
+const fee=(G,l)=>MD==='std'?l.reduce((s,i)=>s+(G.mo[i]?Math.ceil(C[i].price*.05):0),0):0; // nhận đất cầm cố: trả ngay 10%
 const worth=(G,w)=>G.ps[w].cash+owns(G,w).reduce((s,i)=>s+C[i].price*(G.mo[i]?.5:1)+(C[i].k==='land'?G.lv[i]*GR[C[i].g].h:0),0);
+// ô được phép nhận thêm một bậc nhà: đủ nhóm, không cầm cố, xây đều
+const fits=(G,w,i)=>{const c=C[i];return c.k==='land'&&G.own[i]===w&&full(G,c.g)&&G.lv[i]<TOP&&GI[c.g].every(j=>!G.mo[j]&&G.lv[j]>=G.lv[i])};
+const kind=(G,i)=>G.lv[i]===TOP-1?1:0; // 0 = cần nhà, 1 = cần khách sạn
+const spots=(G,w,k)=>C.flatMap((c,i)=>fits(G,w,i)&&kind(G,i)===k?[i]:[]);
 const can={
- build:(G,w,i)=>{const c=C[i];return c.k==='land'&&G.own[i]===w&&full(G,c.g)&&/roll|end/.test(G.phase)&&GI[c.g].every(j=>!G.mo[j]&&G.lv[j]>=G.lv[i])&&G.lv[i]<4&&G.ps[w].cash>=GR[c.g].h},
+ build:(G,w,i)=>fits(G,w,i)&&(MD==='std'?/roll|end|buy/:/roll|end/).test(G.phase)&&stock(G)[kind(G,i)]>0&&G.ps[w].cash>=GR[C[i].g].h,
  sell:(G,w,i)=>G.own[i]===w&&G.lv[i]>0&&GI[C[i].g].every(j=>G.lv[j]<=G.lv[i]),
  mort:(G,w,i)=>G.own[i]===w&&!G.mo[i]&&!built(G,i),
- free:(G,w,i)=>G.own[i]===w&&!!G.mo[i]&&G.ps[w].cash>=redeem(i)};
-const redeem=i=>Math.ceil(C[i].price*.55);
+ free:(G,w,i)=>G.own[i]===w&&!!G.mo[i]&&G.ps[w].cash>=redeem(G,i)};
+// mo = 2: vừa nhận đất cầm cố và đã trả 10%, chuộc ngay thì khỏi trả 10% lần nữa
+const redeem=(G,i)=>G.mo[i]===2?C[i].price/2:Math.ceil(C[i].price*.55);
 function done(G){G.phase=G.again?'roll':'end'}
-function toJail(G){const p=G.ps[G.turn];p.pos=8;p.jail=1;G.again=false;G.tr.push({p:G.turn,to:8,jump:1});say(G,p.n+' vào Trạm giữ xe');G.phase='end'}
+function toJail(G){const p=G.ps[G.turn];p.pos=JP;p.jail=1;G.again=false;G.tr.push({p:G.turn,to:JP,jump:1});say(G,p.n+' vào tù');G.phase='end'}
 function charge(G,amt,to,why){const p=G.ps[G.turn];
  if(p.cash<amt){G.debt={amt,to,why};G.phase='debt';say(G,`${p.n} thiếu tiền trả ${amt} (${why})`);return}
- p.cash-=amt;if(to!==null)G.ps[to].cash+=amt;say(G,`${p.n} trả ${amt}${to!==null?' cho '+G.ps[to].n:''} (${why})`);done(G)}
-function goTo(G,to){const p=G.ps[G.turn];if(to<=p.pos){p.cash+=SALARY;say(G,`${p.n} qua Xuất phát, nhận ${SALARY}`)}p.pos=to;G.tr.push({p:G.turn,to});land(G)}
-function land(G){const p=G.ps[G.turn],i=p.pos,c=C[i];
- if(c.price){const o=G.own[i];if(o===null)G.phase='buy';else if(o!==G.turn&&!G.mo[i])charge(G,rent(G,i),o,'thuê '+c.n);else done(G)}
+ p.cash-=amt;if(to==='all'){const q=G.ps.filter(z=>z!==p&&!z.out);q.forEach(z=>z.cash+=amt/q.length)}else if(to!==null)G.ps[to].cash+=amt;say(G,`${p.n} trả ${amt}${to==='all'?' cho cả bàn':to!==null?' cho '+G.ps[to].n:''} (${why})`);done(G)}
+function goTo(G,to,x){const p=G.ps[G.turn];if(to<=p.pos){p.cash+=SALARY;say(G,`${p.n} qua Xuất phát, nhận ${SALARY}`)}p.pos=to;G.tr.push({p:G.turn,to});land(G,x)}
+function land(G,x){const p=G.ps[G.turn],i=p.pos,c=C[i];
+ if(c.price){const o=G.own[i];if(o===null)G.phase='buy';else if(o!==G.turn&&!G.mo[i]){if(x&&c.k==='ut'){G.dice=[1+rnd(6),1+rnd(6)];say(G,`${p.n} tung lại để tính tiền: ${G.dice[0]} + ${G.dice[1]}`)}charge(G,rent(G,i,x),o,'thuê '+c.n)}else done(G)}
  else if(c.k==='tax')charge(G,c.amt,null,c.n);
  else if(c.k==='goj')toJail(G);
- else if(c.k==='card'){const d=CARDS[rnd(CARDS.length)];G.card=d.x;say(G,p.n+' rút thẻ: '+d.x);
-  if(d.jail)toJail(G);else if(d.to!==undefined)goTo(G,d.to);else if(d.free){p.free++;done(G)}else if(d.m>0){p.cash+=d.m;done(G)}
-  else{const m=d.fix?d.fix*owns(G,G.turn).reduce((s,j)=>s+G.lv[j],0):-d.m;m?charge(G,m,null,'thẻ Cơ duyên'):done(G)}}
+ else if(c.k==='card'){let d;if(G.dk){const n=G.dk[c.d].shift();d=DECK[c.d][n];if(d.free)p.fd.push([c.d,n]);else G.dk[c.d].push(n)}else d=CARDS[rnd(CARDS.length)];G.card=d.x;G.cn=c.n;say(G,`${p.n} rút ${c.n}: ${d.x}`);
+  if(d.jail)toJail(G);else if(d.to!==undefined)goTo(G,d.to);else if(d.near){let j=i;do j=(j+1)%N;while(C[j].k!==d.near);goTo(G,j,true)}
+  else if(d.back){p.pos=(i-d.back+N)%N;G.tr.push({p:G.turn,to:p.pos,back:1});land(G)}
+  else if(d.free){p.free++;done(G)}
+  else if(d.each>0){G.ps.forEach(q=>{if(q!==p&&!q.out){let a;while(q.cash<d.each&&(a=raise(G,G.ps.indexOf(q))))act(G,a);const m=Math.min(q.cash,d.each);q.cash-=m;p.cash+=m}});done(G)}
+  else if(d.each)charge(G,-d.each*(G.ps.filter(q=>!q.out).length-1),'all','thẻ '+c.n);
+  else if(d.m>0){p.cash+=d.m;done(G)}
+  else{const m=d.fix?owns(G,G.turn).reduce((s,j)=>s+(G.lv[j]===TOP?d.fix[1]:G.lv[j]*d.fix[0]),0):-d.m;m?charge(G,m,null,'thẻ '+c.n):done(G)}}
  else done(G)}
 function finish(G){G.phase='over';G.win=G.ps.map((p,i)=>i).filter(i=>!G.ps[i].out).sort((a,b)=>worth(G,b)-worth(G,a))[0];say(G,G.ps[G.win].n+' thắng ván này')}
 function next(G){let t=G.turn;do t=(t+1)%G.ps.length;while(G.ps[t].out);if(t<=G.turn){G.round++;if(G.limit&&G.round>G.limit){G.round=G.limit;return finish(G)}}
  Object.assign(G,{turn:t,phase:'roll',again:false,dbl:0,tried:false,card:null,note:''})}
-function aucNext(G){const a=G.auc;if(!a.act.length||(a.act.length===1&&a.lead===a.act[0])){
+function startAuc(G,i,first,q){const n=G.ps.length,ac=[];for(let k=0;k<n;k++){const z=(first+k)%n;if(!G.ps[z].out)ac.push(z)}G.auc={i,bid:0,lead:null,act:ac,k:0,q};G.phase='auction';say(G,'Đấu giá '+C[i].n)}
+// Nhiều người cùng xây được mà kho không đủ: đấu giá từng căn
+function rivals(G,w,k){return MD==='std'?G.ps.flatMap((p,q)=>q!==w&&!p.out&&spots(G,q,k).some(i=>p.cash>=GR[C[i].g].h)?[q]:[]):[]}
+function put(G,w,i,cost){G.ps[w].cash-=cost;G.lv[i]++;say(G,`${G.ps[w].n} xây ${G.lv[i]===TOP?'khách sạn':'nhà thứ '+G.lv[i]} ở ${C[i].n}${cost===GR[C[i].g].h?'':' với giá '+cost}`)}
+function aucNext(G){const a=G.auc;if(a.b!==undefined){if(a.act.length>1)return void(a.k%=a.act.length);G.auc=null;G.phase=a.ph;
+  if(a.lead===a.by)put(G,a.by,a.i,a.bid);else{G.place={w:a.lead,b:a.b,cost:a.bid};say(G,`${G.ps[a.lead].n} thắng đấu giá ${a.b?'khách sạn':'căn nhà'}: ${a.bid}`)}return}
+ if(!a.act.length||(a.act.length===1&&a.lead===a.act[0])){
   if(a.lead!==null){G.ps[a.lead].cash-=a.bid;G.own[a.i]=a.lead;say(G,`${G.ps[a.lead].n} thắng đấu giá ${C[a.i].n}: ${a.bid}`)}else say(G,C[a.i].n+' không ai mua');
-  G.auc=null;done(G)}else a.k%=a.act.length}
+  G.auc=null;if(G.aq?.length)startAuc(G,G.aq.shift(),G.turn,1);else if(a.q)G.phase='roll';else done(G)}else a.k%=a.act.length}
 // Mọi thay đổi đều đi qua hàm này. Trả về false nếu nước đi không hợp lệ.
-function act(G,a){const w=actor(G),p=G.ps[w],i=a.i,mine=!G.offer&&!G.auc&&G.phase!=='over';G.tr=[];
+// a.w: luật chuẩn cho mọi người xây, bán, cầm cố, chuộc, rủ trao đổi cả ngoài lượt mình
+const ANY=/^(build|sell|mort|free|offer)$/;
+function act(G,a){const any=MD==='std'&&ANY.test(a.t),w=any&&a.w!==undefined?a.w:actor(G),p=G.ps[w],i=a.i;if(!p||p.out||G.phase==='over')return false;
+ const mine=!G.offer&&!G.place&&(!G.auc||(any&&/mort|sell/.test(a.t)&&G.auc.b===undefined));if(!any||a.w===undefined)G.tr=[];
  switch(a.t){
- case'roll':{if(!mine||G.phase!=='roll')return false;const d=[1+rnd(6),1+rnd(6)],s=d[0]+d[1],two=d[0]===d[1];G.dice=d;G.card=null;G.note='';say(G,`${p.n} tung ${d[0]} + ${d[1]}`);
-  if(p.jail){G.again=false;if(!two&&p.jail<3){p.jail++;say(G,p.n+' chưa ra được trạm');G.phase='end';return true}
-   if(!two){const f=Math.min(p.cash,FINE);p.cash-=f;say(G,`${p.n} nộp phạt ${f} và ra trạm`)}p.jail=0}
+ case'roll':{if(!mine||G.phase!=='roll')return false;const d=[1+rnd(6),1+rnd(6)],s=d[0]+d[1],two=d[0]===d[1];G.dice=d;G.rd=d;G.mo.forEach((m,j)=>{if(m===2)G.mo[j]=1});G.card=null;G.note='';say(G,`${p.n} tung ${d[0]} + ${d[1]}`);
+  if(p.jail){G.again=false;if(!two&&p.jail<3){p.jail++;say(G,p.n+' chưa ra được tù');G.phase='end';return true}
+   if(!two){if(p.cash<FINE){G.debt={amt:FINE,to:null,why:'tiền phạt ra tù',mv:s};G.phase='debt';return true}p.cash-=FINE;say(G,`${p.n} nộp phạt ${FINE} và ra tù`)}p.jail=0}
   else{G.again=two;if(two&&++G.dbl===3){say(G,p.n+' đổ đôi ba lần liền');toJail(G);return true}}
   const to=(p.pos+s)%N;goTo(G,to);return true}
- case'pay':if(!mine||G.phase!=='roll'||!p.jail||p.cash<FINE)return false;p.cash-=FINE;p.jail=0;say(G,`${p.n} trả ${FINE} để ra trạm`);return true;
- case'pass':if(!mine||G.phase!=='roll'||!p.jail||!p.free)return false;p.free--;p.jail=0;say(G,p.n+' dùng giấy ra trạm');return true;
+ case'pay':if(!mine||G.phase!=='roll'||!p.jail||p.cash<FINE)return false;p.cash-=FINE;p.jail=0;say(G,`${p.n} trả ${FINE} để ra tù`);return true;
+ case'pass':if(!mine||G.phase!=='roll'||!p.jail||!p.free)return false;p.free--;p.jail=0;const f=p.fd?.shift();if(f)G.dk[f[0]].push(f[1]);say(G,p.n+' dùng thẻ ra tù');return true;
  case'buy':if(!mine||G.phase!=='buy'||p.cash<C[p.pos].price)return false;p.cash-=C[p.pos].price;G.own[p.pos]=w;say(G,`${p.n} mua ${C[p.pos].n}: ${C[p.pos].price}`);done(G);return true;
- case'skip':{if(!mine||G.phase!=='buy')return false;const n=G.ps.length,ac=[];for(let k=1;k<=n;k++){const q=(w+k)%n;if(!G.ps[q].out)ac.push(q)}
-  G.auc={i:p.pos,bid:0,lead:null,act:ac,k:0};G.phase='auction';say(G,'Đấu giá '+C[p.pos].n);return true}
+ case'skip':if(!mine||G.phase!=='buy')return false;startAuc(G,p.pos,w+1);return true;
  case'bid':if(!G.auc||!(a.n>G.auc.bid)||a.n>p.cash||a.n%1)return false;G.auc.bid=a.n;G.auc.lead=w;G.auc.k++;aucNext(G);return true;
  case'fold':if(!G.auc)return false;G.auc.act.splice(G.auc.k,1);aucNext(G);return true;
- case'build':if(!mine||!can.build(G,w,i))return false;p.cash-=GR[C[i].g].h;G.lv[i]++;say(G,`${p.n} xây ${G.lv[i]===4?'khách sạn':'nhà thứ '+G.lv[i]} ở ${C[i].n}`);return true;
- case'sell':if(!mine||!can.sell(G,w,i))return false;p.cash+=GR[C[i].g].h/2;G.lv[i]--;say(G,`${p.n} bán bớt nhà ở ${C[i].n}`);return true;
+ case'build':if(!mine||!can.build(G,w,i))return false;{const k=kind(G,i),rv=rivals(G,w,k);if(rv.length&&stock(G)[k]<rv.length+1){G.auc={b:k,by:w,i,bid:GR[C[i].g].h,lead:w,act:[...rv,w],k:0,ph:G.phase};G.phase='auction';say(G,`Kho chỉ còn ${stock(G)[k]} ${k?'khách sạn':'nhà'}, đem đấu giá`)}else put(G,w,i,GR[C[i].g].h);return true}
+ case'place':if(!G.place||!fits(G,w,i)||kind(G,i)!==G.place.b)return false;put(G,w,i,G.place.cost);G.place=null;return true;
+ case'sell':if(!mine||!can.sell(G,w,i))return false;if(MD==='std'&&G.lv[i]===5&&stock(G)[0]<4){GI[C[i].g].forEach(j=>{p.cash+=G.lv[j]*GR[C[i].g].h/2;G.lv[j]=0});say(G,`Ngân hàng hết nhà, ${p.n} bán cả nhóm ${GR[C[i].g].n}`);return true}p.cash+=GR[C[i].g].h/2;G.lv[i]--;say(G,`${p.n} bán bớt nhà ở ${C[i].n}`);return true;
  case'mort':if(!mine||!can.mort(G,w,i))return false;p.cash+=C[i].price/2;G.mo[i]=1;say(G,`${p.n} cầm cố ${C[i].n}`);return true;
- case'free':if(!mine||!can.free(G,w,i))return false;p.cash-=redeem(i);G.mo[i]=0;say(G,`${p.n} chuộc ${C[i].n}`);return true;
- case'settle':{if(G.phase!=='debt'||p.cash<G.debt.amt)return false;const d=G.debt;G.debt=null;charge(G,d.amt,d.to,d.why);return true}
- case'quit':{if(G.phase!=='debt')return false;const to=G.debt.to;owns(G,w).forEach(j=>{if(C[j].g!==undefined)p.cash+=G.lv[j]*GR[C[j].g].h/2;G.lv[j]=0;G.own[j]=to;if(to===null)G.mo[j]=0});
-  if(to!==null)G.ps[to].cash+=p.cash;p.cash=0;p.out=1;p.jail=0;G.debt=null;say(G,p.n+' phá sản');if(G.ps.filter(q=>!q.out).length===1)finish(G);else next(G);return true}
- case'offer':{if(!mine||!/roll|end/.test(G.phase)||!okOffer(G,w,a))return false;G.offer={from:w,to:a.to,give:a.give,get:a.get,cash:a.cash};if(p.ai!==null){G.tried=true;if(G.ps[a.to].ai===null)G.cool[w]=G.round+4;G.no[key(G.offer)]=G.round+10}return true}
+ case'free':if(!mine||!can.free(G,w,i))return false;p.cash-=redeem(G,i);G.mo[i]=0;say(G,`${p.n} chuộc ${C[i].n}`);return true;
+ case'settle':{if(G.phase!=='debt'||p.cash<G.debt.amt)return false;const d=G.debt;G.debt=null;if(d.mv){p.cash-=d.amt;p.jail=0;say(G,`${p.n} nộp phạt ${d.amt} và ra tù`);goTo(G,(p.pos+d.mv)%N);return true}charge(G,d.amt,d.to,d.why);return true}
+ case'quit':{if(G.phase!=='debt')return false;let to=G.debt.to;const all=owns(G,w);if(to==='all')to=null;all.forEach(j=>{if(C[j].g!==undefined)p.cash+=G.lv[j]*GR[C[j].g].h/2;G.lv[j]=0;G.own[j]=to;if(to===null)G.mo[j]=0});
+  if(to!==null){const q=G.ps[to];q.cash+=p.cash;q.cash-=Math.min(q.cash,fee(G,all));if(MD==='std')all.forEach(j=>{if(G.mo[j])G.mo[j]=2});q.free+=p.free;q.fd=(q.fd||[]).concat(p.fd||[])}else (p.fd||[]).forEach(f=>G.dk[f[0]].push(f[1]));
+  p.cash=0;p.out=1;p.jail=p.free=0;p.fd=[];G.debt=null;G.offer=null;say(G,p.n+' phá sản');if(G.ps.filter(q=>!q.out).length===1)finish(G);else{next(G);if(to===null&&MD==='std'&&all.length&&G.phase!=='over'){G.aq=all;startAuc(G,G.aq.shift(),G.turn,1)}}return true}
+ case'offer':{if(!mine||(MD!=='std'&&!/roll|end/.test(G.phase))||!okOffer(G,w,a))return false;G.offer={from:w,to:a.to,give:a.give,get:a.get,cash:a.cash,gc:a.gc||0,tc:a.tc||0};if(p.ai!==null){G.tried=true;if(G.ps[a.to].ai===null)G.cool[w]=G.round+4;G.no[key(G.offer)]=G.round+10}return true}
  case'yes':{const o=G.offer;if(!o)return false;G.offer=null;if(!okOffer(G,o.from,o)){G.note='Trao đổi không còn hợp lệ.';return true}
-  o.give.forEach(j=>G.own[j]=o.to);o.get.forEach(j=>G.own[j]=o.from);G.ps[o.from].cash-=o.cash;G.ps[o.to].cash+=o.cash;G.note=`${p.n} đồng ý trao đổi.`;say(G,`${G.ps[o.from].n} và ${p.n} trao đổi: ${offText(G,o)}`);return true}
+  o.give.forEach(j=>G.own[j]=o.to);o.get.forEach(j=>G.own[j]=o.from);G.ps[o.from].cash-=o.cash;G.ps[o.to].cash+=o.cash;G.ps[o.from].cash-=fee(G,o.get);G.ps[o.to].cash-=fee(G,o.give);if(MD==='std')[...o.give,...o.get].forEach(j=>{if(G.mo[j])G.mo[j]=2});const mv=(x,y,n)=>{for(;n-->0;){x.free--;y.free++;y.fd.push(x.fd.shift())}};mv(G.ps[o.from],G.ps[o.to],o.gc);mv(G.ps[o.to],G.ps[o.from],o.tc);G.note=`${p.n} đồng ý trao đổi.`;say(G,`${G.ps[o.from].n} và ${p.n} trao đổi: ${offText(G,o)}`);return true}
  case'no':if(!G.offer)return false;G.note=`${p.n} từ chối trao đổi.`;say(G,`${p.n} từ chối ${G.ps[G.offer.from].n}`);G.offer=null;return true;
- case'end':if(!mine||G.phase!=='end')return false;next(G);return true}
+ case'end':if(!mine||G.phase!=='end')return false;next(G);if(MD==='std')G.ps.forEach((q,z)=>{let b;while(q.ai>0&&!q.out&&z!==G.turn&&!G.auc&&!G.place&&G.phase==='roll'&&(b=aiBuild(G,z))!==undefined&&act(G,{t:'build',i:b,w:z}));});return true}
  return false}
 const key=o=>[o.from,o.to,o.give,o.get].join('|');
-const offText=(G,o)=>{const l=(x,m)=>[...x.map(i=>C[i].n),...(m>0?[m+' tiền']:[])].join(', ')||'không gì';return l(o.give,o.cash)+' đổi lấy '+l(o.get,-o.cash)};
-function okOffer(G,w,a){const q=G.ps[a.to];return q&&!q.out&&a.to!==w&&(a.give.length||a.get.length)&&a.cash%1===0&&a.give.every(i=>G.own[i]===w&&!built(G,i))&&a.get.every(i=>G.own[i]===a.to&&!built(G,i))&&G.ps[w].cash>=a.cash&&q.cash>=-a.cash}
+const offText=(G,o)=>{const l=(x,m,f)=>[...x.map(i=>C[i].n),...(f?[f+' thẻ ra tù']:[]),...(m>0?[m+' tiền']:[])].join(', ')||'không gì';return l(o.give,o.cash,o.gc)+' đổi lấy '+l(o.get,-o.cash,o.tc)};
+function okOffer(G,w,a){const q=G.ps[a.to];return q&&!q.out&&a.to!==w&&(a.give.length||a.get.length||a.gc||a.tc)&&(MD==='std'||!(a.gc||a.tc))&&(a.gc||0)<=G.ps[w].free&&(a.tc||0)<=q.free&&a.cash%1===0&&a.give.every(i=>G.own[i]===w&&!built(G,i))&&a.get.every(i=>G.own[i]===a.to&&!built(G,i))&&G.ps[w].cash>=a.cash+fee(G,a.get)&&q.cash>=-a.cash+fee(G,a.give)}
 
 /* ----- AI ----- */
 // Điểm tài sản: có 2/3 nhóm thì quý hơn, đủ nhóm thì quý gấp rưỡi trở lên
-function score(G,w,own){let s=0;GI.forEach(l=>{const m=l.filter(i=>own[i]===w),k=[0,1,1.25,2.3][m.length];m.forEach(i=>s+=C[i].price*(k-(G.mo[i]?.5:0)))});
- const t=ST.filter(i=>own[i]===w);t.forEach(i=>s+=150*(1+.15*(t.length-1))-(G.mo[i]?75:0));return s}
+function score(G,w,own){let s=0;GI.forEach(l=>{const m=l.filter(i=>own[i]===w),k=m.length===l.length?2.3:m.length===l.length-1?(l.length===2?1.1:1.25):1;m.forEach(i=>s+=C[i].price*(k-(G.mo[i]?.5:0)))});
+ const t=ST.filter(i=>own[i]===w);t.forEach(i=>s+=C[i].price*(1+.15*(t.length-1)-(G.mo[i]?.5:0)));const u=UT.filter(i=>own[i]===w);u.forEach(i=>s+=150*(.85+.2*(u.length-1)-(G.mo[i]?.5:0)));return s}
 function value(G,i,w){const o=[...G.own];o[i]=w;let v=score(G,w,o)-score(G,w,G.own);
- G.ps.forEach((p,q)=>{if(q!==w&&!p.out&&C[i].k==='land'&&GI[C[i].g].filter(j=>G.own[j]===q).length===2)v=Math.max(v,C[i].price*1.5)});return v} // chặn đối thủ đủ nhóm
+ G.ps.forEach((p,q)=>{if(q!==w&&!p.out&&C[i].k==='land'&&GI[C[i].g].filter(j=>G.own[j]===q).length===GI[C[i].g].length-1)v=Math.max(v,C[i].price*1.5)});return v} // chặn đối thủ đủ nhóm
 // Tiền dự phòng. Mức Khó: tính tiền thuê kỳ vọng của lượt tới theo xác suất 2 xúc xắc
 function reserve(G,w){const l=G.ps[w].ai;if(l<2)return l?150:60;let e=0,mx=0;for(let s=2;s<=12;s++){const j=(G.ps[w].pos+s)%N,r=G.own[j]!==w?rent(G,j):0;e+=r*(6-Math.abs(s-7))/36;mx=Math.max(mx,r)}return 60+e*1.6+mx*.25}
-function gains(G,o){const own=[...G.own];o.give.forEach(i=>own[i]=o.to);o.get.forEach(i=>own[i]=o.from);return[score(G,o.from,own)-score(G,o.from,G.own)-o.cash,score(G,o.to,own)-score(G,o.to,G.own)+o.cash]}
-function raise(G){const w=G.turn,l=owns(G,w),c=l.filter(i=>can.mort(G,w,i)).sort((a,b)=>C[a].price-C[b].price),loose=c.find(i=>C[i].k==='st'||!full(G,C[i].g));
- if(loose!==undefined)return{t:'mort',i:loose};const h=l.filter(i=>can.sell(G,w,i)).sort((a,b)=>C[a].price-C[b].price)[0];if(h!==undefined)return{t:'sell',i:h};return c.length?{t:'mort',i:c[0]}:null}
+function gains(G,o){const own=[...G.own],cd=40*((o.tc||0)-(o.gc||0));o.give.forEach(i=>own[i]=o.to);o.get.forEach(i=>own[i]=o.from);return[score(G,o.from,own)-score(G,o.from,G.own)-o.cash+cd,score(G,o.to,own)-score(G,o.to,G.own)+o.cash-cd]}
+function raise(G,w=G.turn){const l=owns(G,w),c=l.filter(i=>can.mort(G,w,i)).sort((a,b)=>C[a].price-C[b].price),loose=c.find(i=>C[i].g===undefined||!full(G,C[i].g));
+ if(loose!==undefined)return{t:'mort',i:loose,w};const h=l.filter(i=>can.sell(G,w,i)).sort((a,b)=>C[a].price-C[b].price)[0];if(h!==undefined)return{t:'sell',i:h,w};return c.length?{t:'mort',i:c[0],w}:null}
 function findTrade(G,w){const me=G.ps[w],spare=me.cash-reserve(G,w)*.6;let best=null;const mine=[null,...owns(G,w).filter(i=>!built(G,i))];
  G.ps.forEach((q,to)=>{if(to===w||q.out||(q.ai===null&&(G.cool[w]||0)>G.round))return;
   owns(G,to).filter(i=>!built(G,i)).forEach(t=>mine.forEach(g=>{const o={from:w,to,give:g===null?[]:[g],get:[t],cash:0},[a,b]=gains(G,o),sum=a+b;if(sum<70||(G.no[key(o)]||0)>G.round)return;
-   o.cash=Math.round((sum/2-b)/10)*10;if(o.cash>spare||-o.cash>q.cash-50)return;if(!best||sum>best.sum)best={sum,o}}))});return best&&{t:'offer',...best.o}}
+   o.cash=Math.round((sum/2-b)/10)*10;if(o.cash>spare||-o.cash>q.cash-50||!okOffer(G,w,o))return;if(!best||sum>best.sum)best={sum,o}}))});return best&&{t:'offer',...best.o}}
+const roi=(G,i)=>(rentOf(i,G.lv[i]+1)-rentOf(i,G.lv[i]))/GR[C[i].g].h;
+function aiBuild(G,w){const p=G.ps[w],res=reserve(G,w),b=owns(G,w).filter(i=>can.build(G,w,i)&&p.cash-GR[C[i].g].h>=res&&!(p.ai===2&&MD==='std'&&G.lv[i]===4&&stock(G)[0]<8));return p.ai===2?b.sort((x,y)=>roi(G,y)-roi(G,x))[0]:b[0]}
 function ai(G){const w=actor(G),p=G.ps[w],L=LV[p.ai??2],res=reserve(G,w);
  if(G.offer){const[a,b]=gains(G,G.offer);return{t:b>=5&&b>=a*L.fair-10?'yes':'no'}}
+ if(G.place)return{t:'place',i:spots(G,w,G.place.b).sort((x,y)=>roi(G,y)-roi(G,x))[0]};
+ if(G.auc?.b!==undefined){const A=G.auc,z=spots(G,w,A.b).sort((x,y)=>roi(G,y)-roi(G,x))[0],h=GR[C[z].g].h,max=Math.min(h*.5+roi(G,z)*h*.5,p.cash-res),n=A.bid+10;return n<=max?{t:'bid',n}:{t:'fold'}}
  if(G.auc){const A=G.auc,max=Math.min(value(G,A.i,w)*L.bid,p.cash-res*.5),n=A.bid+Math.max(10,Math.round(C[A.i].price/100)*10);return n<=max?{t:'bid',n}:{t:'fold'}}
  if(G.phase==='roll'){if(p.jail){const early=C.filter((c,i)=>c.price&&G.own[i]===null).length>6;if(early||p.ai<2){if(p.free)return{t:'pass'};if(p.cash>FINE+res)return{t:'pay'}}}return{t:'roll'}}
  if(G.phase==='buy'){const c=C[p.pos],v=value(G,p.pos,w),key=v>=c.price*1.4;
   if(p.cash>=c.price&&(key||(p.cash-c.price>=res*.6&&Math.random()<L.buy)))return{t:'buy'};
-  if(key&&p.ai===2&&p.cash<c.price){const m=owns(G,w).filter(i=>can.mort(G,w,i)&&C[i].g!==c.g&&(C[i].k==='st'||!full(G,C[i].g)));if(p.cash+m.reduce((s,i)=>s+C[i].price/2,0)>=c.price+50)return{t:'mort',i:m[0]}}
+  if(key&&p.ai===2&&p.cash<c.price){const m=owns(G,w).filter(i=>can.mort(G,w,i)&&C[i].g!==c.g&&(C[i].g===undefined||!full(G,C[i].g)));if(p.cash+m.reduce((s,i)=>s+C[i].price/2,0)>=c.price+50)return{t:'mort',i:m[0]}}
   return{t:'skip'}}
  if(G.phase==='debt')return p.cash>=G.debt.amt?{t:'settle'}:raise(G)||{t:'quit'};
  if(!G.tried){G.tried=true;if(Math.random()<L.trade){const o=findTrade(G,w);if(o)return o}}
- if(Math.random()<L.build){const b=owns(G,w).filter(i=>can.build(G,w,i)&&p.cash-GR[C[i].g].h>=res);
-  if(b.length){const roi=i=>(MUL[G.lv[i]+1]-MUL[G.lv[i]])*C[i].price/GR[C[i].g].h;return{t:'build',i:p.ai===2?b.sort((x,y)=>roi(y)-roi(x))[0]:b[0]}}}
- const f=owns(G,w).find(i=>can.free(G,w,i)&&p.cash-redeem(i)>res+150);if(f!==undefined)return{t:'free',i:f};
+ if(Math.random()<L.build){const b=aiBuild(G,w);if(b!==undefined)return{t:'build',i:b}}
+ const f=owns(G,w).find(i=>can.free(G,w,i)&&p.cash-redeem(G,i)>res+150);if(f!==undefined)return{t:'free',i:f};
  return{t:'end'}}
 </script>
 <script>
 const ICP={go:['M21 12H4M10 5l-7 7 7 7'],jail:['M4 21V9l8-6 8 6v12zM9 21v-9M12 21v-9M15 21v-9'],rest:['M5 9h12v6a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5zM17 10h3v5h-3M9 3v3M13 3v3'],goj:['M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M6 6l12 12'],tax:['M5 3h14v18l-3-2-4 2-4-2-3 2zM9 8h6M9 12h6'],card:['M9 9a3 3 0 1 1 4 3q-1 .5-1 2.500M12 18v.1','M4 2h16v20H4z'],
+ bolt:['M13 2L5 14h6l-1 8 9-13h-7z'],drop:['M12 2q8 9 8 13a8 7 0 0 1-16 0q0-4 8-13zM8 15q0 4 4 4'],
  train:['M8 3h8q3 0 3 3v8q0 3-3 3H8q-3 0-3-3V6q0-3 3-3z','M5 11h14M8 21l2-4M16 21l-2-4'],ship:['M3 14h18l-3 6H6zM7 14V8h10v6M12 8V3'],plane:['M12 2v20M12 9L3 14M12 9l9 5M12 18l-4 3M12 18l4 3']};
 /* ===== CẢNH 3D ===== */
 const COL=['#d8391f','#1669b8','#7a3fa8','#1d8a52'];
@@ -183,8 +226,8 @@ function makeScene(cv,onCell){
  const table=mesh(new T.PlaneGeometry(170,170),new T.MeshStandardMaterial({map:wood,roughness:.38}),0,-.62,0);table.rotation.x=-Math.PI/2;table.castShadow=false;
  mesh(box(19.3,.5,19.3),'#4b2415',0,-.3,0);mesh(box(18.9,.12,18.9),mat('#d9a441',{metalness:.45,roughness:.35}),0,-.06,0);
  // kích thước ô: góc 2.4, cạnh 7 ô
- const H=9,K=2.4,W=(18-2*K)/7,along=k=>k?H-K-(k-.5)*W:H-K/2,rot=(s,x,z)=>s===0?[x,z]:s===1?[-z,x]:s===2?[-x,-z]:[z,-x];
- const at=(i,dx=0,z=H-K/2)=>rot(i>>3,along(i%8)+dx,z);
+ const H=9,K=2.4;let n=C.length/4,W=(18-2*K)/(n-1);const side=i=>Math.floor(i/n),along=k=>k?H-K-(k-.5)*W:H-K/2,rot=(s,x,z)=>s===0?[x,z]:s===1?[-z,x]:s===2?[-x,-z]:[z,-x];
+ const at=(i,dx=0,z=H-K/2)=>rot(side(i),along(i%n)+dx,z);
  // vẽ mặt bàn cờ
  const PX=2560,U=PX/18,cvb=document.createElement('canvas');cvb.width=cvb.height=PX;const bt=new T.CanvasTexture(cvb);bt.encoding=T.sRGBEncoding;bt.anisotropy=R.capabilities.getMaxAnisotropy();
  const scenes=[(x,w,h)=>{['#a9c98a','#86b56c','#679d55','#4b8344'].forEach((c,i)=>{x.fillStyle=c;x.beginPath();x.moveTo(0,h*(.3+i*.17));x.quadraticCurveTo(w*(i%2?.7:.3),h*(.02+i*.19),w,h*(.36+i*.17));x.lineTo(w,h);x.lineTo(0,h);x.fill()})},
@@ -192,14 +235,16 @@ function makeScene(cv,onCell){
   (x,w,h)=>{x.fillStyle='#4fb0a8';x.fillRect(0,h*.6,w,h);[.2,.75].forEach(p=>{x.strokeStyle='#7a4a26';x.lineWidth=w*.03;x.beginPath();x.moveTo(w*p,h*.75);x.quadraticCurveTo(w*(p+.05),h*.5,w*(p+.02),h*.25);x.stroke();x.strokeStyle='#2c8a48';x.lineWidth=w*.035;[-.2,-.1,.1,.2].forEach(d=>{x.beginPath();x.moveTo(w*(p+.02),h*.25);x.quadraticCurveTo(w*(p+d*.6),h*.08,w*(p+d),h*.38);x.stroke()})});x.fillStyle='#7a3b1d';x.beginPath();x.ellipse(w*.48,h*.82,w*.16,h*.09,0,0,Math.PI);x.fill()},
   (x,w,h)=>{x.fillStyle='#e0b27a';x.fillRect(0,h*.84,w,h);x.fillStyle='#8f2f25';x.fillRect(w*.27,h*.5,w*.46,h*.36);x.fillStyle='#fbe3b4';x.fillRect(w*.43,h*.6,w*.14,h*.26);x.fillStyle='#d28a2c';[[.5,.5,.4],[.25,.3,.26]].forEach(([y,s,g])=>{x.beginPath();x.moveTo(w*(.5-g),h*y);x.quadraticCurveTo(w*.5,h*(y-.08),w*(.5+g),h*y);x.lineTo(w*(.5+g*.6),h*(y-.18));x.lineTo(w*(.5-g*.6),h*(y-.18));x.fill()});x.fillStyle='#8f2f25';x.fillRect(w*.37,h*.25,w*.26,h*.09)},
   (x,w,h)=>{x.fillStyle='#ffd25e';x.beginPath();x.arc(w*.68,h*.3,h*.17,0,7);x.fill();['#4aa7d6','#2a86c0','#1b6aa3'].forEach((c,i)=>{x.fillStyle=c;x.beginPath();x.moveTo(0,h*(.55+i*.15));for(let k=0;k<4;k++)x.quadraticCurveTo(w*(k+.5)/4,h*(.45+i*.15+(k%2)*.16),w*(k+1)/4,h*(.55+i*.15));x.lineTo(w,h);x.lineTo(0,h);x.fill()})},
-  (x,w,h)=>{[[.05,.5],[.2,.3],[.36,.08],[.54,.38],[.7,.2],[.85,.55]].forEach(([p,t],i)=>{x.fillStyle=i%2?'#c9576a':'#8c3d5e';x.fillRect(w*p,h*t,w*.14,h);x.fillStyle='#ffe3a1';for(let r=t+.07;r<.9;r+=.13)x.fillRect(w*(p+.03),h*r,w*.03,h*.05),x.fillRect(w*(p+.08),h*r,w*.03,h*.05)})}];
+  (x,w,h)=>{[[.05,.5],[.2,.3],[.36,.08],[.54,.38],[.7,.2],[.85,.55]].forEach(([p,t],i)=>{x.fillStyle=i%2?'#c9576a':'#8c3d5e';x.fillRect(w*p,h*t,w*.14,h);x.fillStyle='#ffe3a1';for(let r=t+.07;r<.9;r+=.13)x.fillRect(w*(p+.03),h*r,w*.03,h*.05),x.fillRect(w*(p+.08),h*r,w*.03,h*.05)})},
+  (x,w,h)=>{x.fillStyle='#f6d9a0';x.fillRect(0,0,w,h);[['#8fb7a4',.25,.1],['#5f957f',.72,.02],['#3c7763',.45,.32]].forEach(([c,p,t])=>{x.fillStyle=c;x.beginPath();x.moveTo(w*(p-.32),h);x.quadraticCurveTo(w*(p-.2),h*t,w*p,h*t);x.quadraticCurveTo(w*(p+.2),h*t,w*(p+.32),h);x.fill()});x.fillStyle='#2f9aa3';x.fillRect(0,h*.78,w,h)},
+  (x,w,h)=>{x.fillStyle='#57b8d8';x.fillRect(0,h*.38,w,h);x.fillStyle='#f3d79b';x.beginPath();x.moveTo(0,h*.62);x.quadraticCurveTo(w*.5,h*.5,w,h*.7);x.lineTo(w,h);x.lineTo(0,h);x.fill();x.strokeStyle='#7a4a26';x.lineWidth=w*.025;x.beginPath();x.moveTo(w*.4,h*.92);x.lineTo(w*.46,h*.25);x.stroke();['#d8391f','#fffaf0','#d8391f'].forEach((c,i)=>{x.fillStyle=c;x.beginPath();x.moveTo(w*.46,h*.12);x.lineTo(w*(.14+i*.21),h*.48);x.lineTo(w*(.35+i*.21),h*.48);x.fill()})}];
  const F='"Baloo 2","Be Vietnam Pro",sans-serif',ico={};document.querySelectorAll&&Object.assign(ico,ICP);
  function paint(){const x=cvb.getContext('2d');x.setTransform(1,0,0,1,0,0);x.fillStyle='#0e5f63';x.fillRect(0,0,PX,PX);
   x.strokeStyle='#d9a441';x.lineWidth=6;x.strokeRect(K*U+34,K*U+34,PX-2*K*U-68,PX-2*K*U-68);x.strokeStyle='#ffffff12';x.lineWidth=5;for(let a=K*U+60;a<PX-K*U-40;a+=64)for(let b=K*U+60;b<PX-K*U-40;b+=64){x.beginPath();x.arc(a,b+20,26,Math.PI,0);x.arc(a,b+20,14,Math.PI,0);x.stroke()}
-  C.forEach((c,i)=>{const s=i>>3,k=i%8,w=(k?W:K)*U,h=K*U;x.setTransform(1,0,0,1,PX/2,PX/2);x.rotate(s*Math.PI/2);x.translate(along(k)*U-w/2,(H-K)*U);
+  C.forEach((c,i)=>{const s=side(i),k=i%n,w=(k?W:K)*U,h=K*U;x.setTransform(1,0,0,1,PX/2,PX/2);x.rotate(s*Math.PI/2);x.translate(along(k)*U-w/2,(H-K)*U);
    x.fillStyle=k?(c.price?'#fffaf0':'#f6dfb6'):'#f0c36a';x.fillRect(0,0,w,h);x.textAlign='center';x.textBaseline='middle';
    const txt=(t,y,z,col='#2b1512',f='700')=>{x.fillStyle=col;let q=z;do x.font=`${f} ${q--}px ${F}`;while(x.measureText(t).width>w-16);x.fillText(t,w/2,y)};
-   if(c.k==='land'){x.fillStyle=GR[c.g].c;x.fillRect(0,0,w,h*.25);x.save();x.translate(14,h*.47);x.beginPath();x.rect(0,0,w-28,h*.31);x.clip();x.fillStyle='#d9eef0';x.fillRect(0,0,w,h);scenes[c.g](x,w-28,h*.31);x.restore();txt(c.n,h*.37,48);txt(c.price,h*.89,44,'#2b1512','800')}
+   if(c.k==='land'){x.fillStyle=GR[c.g].c;x.fillRect(0,0,w,h*.25);x.save();x.translate(14,h*.47);x.beginPath();x.rect(0,0,w-28,h*.31);x.clip();x.fillStyle='#d9eef0';x.fillRect(0,0,w,h);scenes[GR[c.g].s](x,w-28,h*.31);x.restore();txt(c.n,h*.37,48);txt(c.price,h*.89,44,'#2b1512','800')}
    else{const z=k?h*.4:h*.5;x.save();x.translate(w/2-z/2,h*(k?.28:.13));x.scale(z/24,z/24);x.strokeStyle=k?'#8c2a20':'#7a1c14';x.lineWidth=1.7;x.lineJoin=x.lineCap='round';ico[c.ic||c.k].forEach(d=>x.stroke(new Path2D(d)));x.restore();txt(c.n,h*(k?.14:.78),k?44:54);if(c.price||c.amt)txt(c.price||c.amt,h*.87,42,'#2b1512','800')}
    x.strokeStyle='#4b2415';x.lineWidth=5;x.strokeRect(0,0,w,h)});bt.needsUpdate=true}
  const top=new T.Mesh(new T.PlaneGeometry(18,18),new T.MeshStandardMaterial({map:bt,roughness:.55}));top.rotation.x=-Math.PI/2;top.position.y=.012;top.receiveShadow=true;S.add(top);
@@ -221,13 +266,13 @@ function makeScene(cv,onCell){
  let toks=[];const ring=new T.Mesh(new T.RingGeometry(.52,.66,40),new T.MeshBasicMaterial({color:lin('#f4b629'),transparent:true,opacity:.95}));ring.rotation.x=-Math.PI/2;S.add(ring);
  const OFF=[[-.36,.02],[.36,.02],[-.36,.72],[.36,.72]],spot=(i,c)=>{const[x,z]=at(c,OFF[i][0],H-K/2-.1+OFF[i][1]);return new T.Vector3(x,.02,z)};
  // nhà, khách sạn, cờ chủ đất
- const deco=C.map((_,i)=>{const g=new T.Group();S.add(g);g.rotation.y=-(i>>3)*Math.PI/2;const[x,z]=rot(i>>3,along(i%8),0);g.position.set(x,0,z);return{g,sig:''}});
+ let deco=[];const lay=()=>{deco.forEach(d=>S.remove(d.g));n=C.length/4;W=(18-2*K)/(n-1);deco=C.map((_,i)=>{const g=new T.Group();S.add(g);g.rotation.y=-side(i)*Math.PI/2;const[x,z]=rot(side(i),along(i%n),0);g.position.set(x,0,z);return{g,sig:''}})};lay();
  const house=(g,x,z,s)=>{const h=new T.Group();h.position.set(x,.02,z);h.scale.setScalar(s);g.add(h);mesh(box(.42,.3,.38),'#fff0cf',0,.15,0,h);const r=mesh(cone(.4,.26,4),'#b9371f',0,.43,0,h);r.rotation.y=Math.PI/4;mesh(box(.1,.17,.02),'#6b2f1d',0,.09,.2,h);return h},
   hotel=(g,z)=>{const h=new T.Group();h.position.set(0,.02,z);g.add(h);[[1.15,.32,0],[.85,.28,.46],[.52,.26,.86]].forEach(([w,t,y])=>{mesh(box(w,t,.4*(w>.6?1.05:.8)),'#fff0cf',0,y+t/2,0,h);const r=mesh(cyl(.72,1,.13,4),'#c4281c',0,y+t+.06,0,h);r.rotation.y=Math.PI/4;r.scale.set(w*.68,1,.36);r.rotation.y=0;r.geometry=new T.CylinderGeometry(.62,.95,.13,4).rotateY(Math.PI/4)});mesh(cone(.07,.3,10),mat('#e5b64c',{metalness:.5}),0,1.4,0,h);return h};
  const tws=[],tw=(ms,f)=>{tws.push({t:performance.now(),ms,f})};
  function sync(G){C.forEach((c,i)=>{if(!c.price)return;const d=deco[i],sig=[G.own[i],G.lv[i],G.mo[i]].join();if(sig===d.sig)return;const old=d.sig;d.sig=sig;while(d.g.children.length)d.g.remove(d.g.children[0]);const o=G.own[i];if(o===null)return;
    mesh(box(W-.14,.2,.24),mat(COL[o],{roughness:.35}),0,.08,H+.22,d.g);if(G.mo[i]){const m=new T.Mesh(new T.PlaneGeometry(W-.08,K-.08),new T.MeshBasicMaterial({color:lin('#2b1512'),transparent:true,opacity:.55}));m.rotation.x=-Math.PI/2;m.position.set(0,.03,H-K/2);d.g.add(m)}
-   const l=G.lv[i],z=H-K+.3,n=l===4?[hotel(d.g,z)]:Array.from({length:l},(_,k)=>house(d.g,(k-(l-1)/2)*.54,z,1.1)),e=n[n.length-1];if(e&&old)tw(480,t=>e.scale.setScalar((l===4?1:1.1)*Math.max(.01,1+2.2*(t-1)**3+1.2*(t-1)**2)))})}
+   const l=G.lv[i],z=H-K+.3,sz=l===TOP?W/1.886:TOP===5?.74:1.1,b=l===TOP?[hotel(d.g,z)]:Array.from({length:l},(_,k)=>house(d.g,(k-(l-1)/2)*sz*.48,z,sz)),e=b[b.length-1];if(e)e.scale.setScalar(sz);if(e&&old)tw(480,t=>e.scale.setScalar(sz*Math.max(.01,1+2.2*(t-1)**3+1.2*(t-1)**2)))})}
  // xúc xắc
  const face=n=>canvas(128,128,x=>{x.fillStyle='#fffaf0';x.fillRect(0,0,128,128);x.fillStyle=n===1||n===4?'#c4281c':'#2b1512';({1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]})[n].forEach(q=>{x.beginPath();x.arc(32+q%3*32,32+(q/3|0)*32,n===1?17:12,0,7);x.fill()})});
  const dg=new T.BoxGeometry(1,1,1,8,8,8);{const p=dg.attributes.position,n=dg.attributes.normal,v=new T.Vector3(),q=new T.Vector3();for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);q.copy(v).clampScalar(-.36,.36);v.sub(q).normalize();n.setXYZ(i,v.x,v.y,v.z);v.multiplyScalar(.14).add(q);p.setXYZ(i,v.x,v.y,v.z)}}
@@ -237,14 +282,14 @@ function makeScene(cv,onCell){
  // camera
  const still=matchMedia('(prefers-reduced-motion:reduce)').matches,cur={az:0,el:.95,d:40,x:0,z:0},goal={...cur};let W0=1,H0=1,asp=1;
  const fit=()=>Math.max(asp>1.1?32.5:29,10.6/(Math.tan(cam.fov*Math.PI/360)*asp)+3);
- function view(m,i){if(m==='all')Object.assign(goal,{az:near(0),el:asp<1?1.08:.92,d:fit(),x:0,z:0});else if(m==='dice')Object.assign(goal,{az:near(0),el:.9,d:Math.min(fit(),asp<1?30:21),x:0,z:2.2});else{const[x,z]=at(i);Object.assign(goal,{az:near(-(i>>3)*Math.PI/2),el:.78,d:asp<1?17:14.5,x:x*.86,z:z*.86})}}
+ function view(m,i){if(m==='all')Object.assign(goal,{az:near(0),el:asp<1?1.08:.92,d:fit(),x:0,z:0});else if(m==='dice')Object.assign(goal,{az:near(0),el:.9,d:Math.min(fit(),asp<1?30:21),x:0,z:2.2});else{const[x,z]=at(i);Object.assign(goal,{az:near(-side(i)*Math.PI/2),el:.78,d:asp<1?17:14.5,x:x*.86,z:z*.86})}}
  const near=a=>{const t=2*Math.PI;return a+Math.round((goal.az-a)/t)*t};
  function size(){W0=cv.clientWidth;H0=cv.clientHeight;if(!W0||!H0)return;const was=asp;asp=W0/H0;R.setPixelRatio(Math.min(devicePixelRatio||1,1.75));R.setSize(W0,H0,false);cam.aspect=asp;cam.setViewOffset(W0,H0,W0>=900?-W0*.06:0,H0*(asp<1?.03:.075),W0,H0);cam.updateProjectionMatrix();if((was<1)!==(asp<1)||was===1)view('all')}
  const ro=new ResizeObserver(size);ro.observe(cv);size();Object.assign(cur,goal,still?{}:{d:goal.d*1.6,az:-.9});
  const pt=new Map();let mv=0,pd=0;cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);pt.set(e.pointerId,[e.clientX,e.clientY]);if(pt.size===1)mv=0};
  cv.onpointermove=e=>{const p=pt.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];p[0]=e.clientX;p[1]=e.clientY;mv+=Math.abs(dx)+Math.abs(dy);if(pt.size===1){if(mv<7)return;goal.az-=dx*.006;goal.el=Math.min(1.5,Math.max(.28,goal.el+dy*.005))}else{const[a,b]=[...pt.values()],q=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pd)zoom(pd/q);pd=q;mv=99}};
  const zoom=f=>goal.d=Math.min(60,Math.max(8,goal.d*f));cv.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.001))},{passive:false});
- cv.onpointercancel=e=>{pt.delete(e.pointerId);pd=0};cv.onpointerup=e=>{const one=pt.size===1;pt.delete(e.pointerId);pd=0;if(!one||mv>=7)return;const r=cv.getBoundingClientRect(),rc=new T.Raycaster();rc.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:1-(e.clientY-r.top)/r.height*2},cam);const h=rc.intersectObject(top)[0];if(!h)return;C.some((c,i)=>{const[x,z]=rot((4-(i>>3))%4,h.point.x,h.point.z),k=i%8;return z>H-K&&Math.abs(x-along(k))<(k?W:K)/2&&(onCell(i),true)})};
+ cv.onpointercancel=e=>{pt.delete(e.pointerId);pd=0};cv.onpointerup=e=>{const one=pt.size===1;pt.delete(e.pointerId);pd=0;if(!one||mv>=7)return;const r=cv.getBoundingClientRect(),rc=new T.Raycaster();rc.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:1-(e.clientY-r.top)/r.height*2},cam);const h=rc.intersectObject(top)[0];if(!h)return;C.some((c,i)=>{const[x,z]=rot((4-side(i))%4,h.point.x,h.point.z),k=i%n;return z>H-K&&Math.abs(x-along(k))<(k?W:K)/2&&(onCell(i),true)})};
  let on=0,last=0,fr=0;
  function frame(now){requestAnimationFrame(frame);const busy=tws.length||pt.size||['az','el','d','x','z'].some(k=>Math.abs(cur[k]-goal[k])>.004);if(!busy&&++fr%3)return;const dt=Math.min(.06,(now-last)/1000);last=now;
   const q=still?1:1-Math.exp(-dt*4.2);for(const k in cur)cur[k]+=(goal[k]-cur[k])*q;
@@ -253,9 +298,10 @@ function makeScene(cv,onCell){
   const s=still?0:now/1000;boats.forEach((b,i)=>{const a=s*(i?-.09:.07)+i*2.6,r=i?1.5:2.3;b.position.set(Math.cos(a)*r*1.1,.1+Math.sin(s*1.6+i)*.03,1.7+Math.sin(a)*r*.55);b.rotation.set(Math.sin(s*1.3+i)*.05,Math.cos(a)*.5,0)});
   if(toks[on]){ring.position.set(toks[on].position.x,.03,toks[on].position.z);ring.scale.setScalar(1+.07*Math.sin(s*4))}R.render(S,cam)}
  paint();document.fonts?.load?.('700 40px "Baloo 2"','Phú Quốc').then(paint,()=>{});requestAnimationFrame(frame);
- return{sync,view,roll,start(G,disp){toks.forEach(t=>S.remove(t));toks=G.ps.map((_,i)=>{const t=piece(i);t.position.copy(spot(i,disp[i]));return t});deco.forEach(d=>d.sig='');deco.forEach(d=>{while(d.g.children.length)d.g.remove(d.g.children[0])});sync(G);view('all')},
+ function paint2(){n=C.length/4;W=(18-2*K)/(n-1);paint()}
+ return{sync,view,roll,start(G,disp){toks.forEach(t=>S.remove(t));if(n!==C.length/4)paint2();toks=G.ps.map((_,i)=>{const t=piece(i);t.scale.setScalar(n===10?.86:1);t.position.copy(spot(i,disp[i]));return t});lay();sync(G);view('all')},
   turn(i){on=i},out(i,v){if(toks[i])toks[i].visible=!v},
-  hop(i,c,ms,far){const t=toks[i],a=t.position.clone(),b=spot(i,c);a.y=.02;tw(ms,u=>{t.position.lerpVectors(a,b,u);t.position.y=.02+Math.sin(u*Math.PI)*(far?4:.75);t.rotation.y=-(c>>3)*Math.PI/2})},
+  hop(i,c,ms,far){const t=toks[i],a=t.position.clone(),b=spot(i,c);a.y=.02;tw(ms,u=>{t.position.lerpVectors(a,b,u);t.position.y=.02+Math.sin(u*Math.PI)*(far?4:.75);t.rotation.y=-side(c)*Math.PI/2})},
   dice(d){dice.forEach((e,i)=>pose(e,d[i],i?-.3:.25))}}}
 </script>
 <script>
@@ -266,71 +312,77 @@ const ICON=['<path d="M20 9 35 27q-15 6-30 0z" fill="#ffe7a8"/><path d="M20 9 35
  '<path d="M16 7h8v4h-8zM16 28h8v3h-8zM18 31h1v5h-1zM21 31h1v5h-1z" fill="#ffd257"/><ellipse cx="20" cy="19.500" rx="11" ry="9" fill="#ff7a4d"/><path d="M20 10.500v18M14 12q-4 7 0 15M26 12q4 7 0 15" stroke="#ffd257" fill="none" stroke-width="1.500"/>',
  '<path d="M8 25h25l-4 7H12z" fill="#ffe7a8"/><path d="M20 7v16h-9q2-10 9-16zM22 10q8 5 8 13h-8z" fill="#fff"/>'];
 const tok=i=>`<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="${COL[i]}"/>${ICON[i]}</svg>`;
-let G,disp=[],moving=null,rolling=false,T,spd=1,follow=true,snd=true,prev=[],V;
-const human=()=>!moving&&!rolling&&G.phase!=='over'&&!G.ps[0].out&&actor(G)===0,manage=()=>human()&&G.turn===0&&!G.offer&&!G.auc;
+let G,disp=[],moving=null,rolling=false,T,spd=1,follow=true,snd=true,pause=0,prev=[],V;
+const gc=i=>C[i].g===undefined?'#71878a':GR[C[i].g].c,human=()=>!moving&&!rolling&&G.phase!=='over'&&!G.ps[0].out&&(actor(G)===0||held()),held=()=>pause===2&&!G.offer&&!G.auc&&!G.place,manage=()=>human()&&!G.offer&&!G.place&&(held()||(G.auc?MD==='std'&&G.auc.b===undefined:G.turn===0));
 const B=(t,x,cls='',dis=0,ex='')=>`<button class="${cls}" data-a="${t}" ${dis?'disabled':''} ${ex}>${x}</button>`;
 // âm thanh tổng hợp bằng WebAudio
 let AC;function beep(f,d=.09,ty='triangle',v=.12,at=0){if(!snd||!AC)return;const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime+at;o.type=ty;o.frequency.value=f;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+d)}
 const SFX={step:()=>beep(520,.06),dice:()=>[0,.09,.2,.42,.5,.62,.74].forEach(t=>beep(170+Math.random()*130,.05,'square',.07,t*spd)),up:()=>[784,1047,1319].forEach((f,i)=>beep(f,.16,'triangle',.1,i*.07)),dn:()=>[392,294].forEach((f,i)=>beep(f,.2,'triangle',.1,i*.11)),build:()=>[220,220,440].forEach((f,i)=>beep(f,.08,'square',.06,i*.1)),win:()=>[523,659,784,1047].forEach((f,i)=>beep(f,.35,'triangle',.12,i*.14))};
 document.addEventListener('pointerdown',()=>{try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume()}catch{}},true);
 const eye=i=>follow&&(G.ps[i].ai===null||spd>.5);
-function render(){V?.turn(G.turn);if(rolling||moving){const i=G.turn;$('say').innerHTML=`<h2>${rolling?G.ps[i].n+' tung xúc xắc':G.ps[moving.p].n+' đang đi'}</h2>${rolling?'':`<p>${G.dice[0]} + ${G.dice[1]} = ${G.dice[0]+G.dice[1]} bước</p>`}`;return}
- V?.sync(G);G.ps.forEach((p,i)=>V?.out(i,p.out));
+function render(){V?.turn(G.turn);const cu=$('cut');cu.hidden=MD!=='std'||G.phase==='over'||!!G.ps[0].out||pause===2||(!rolling&&!moving&&actor(G)===0)||((rolling||moving)&&G.turn===0);cu.setAttribute('aria-pressed',pause===1);cu.textContent=pause===1?'Sẽ dừng ngay khi được':'Chen vào lượt';if(rolling||moving){const i=G.turn;$('say').innerHTML=`<h2>${rolling?G.ps[i].n+' tung xúc xắc':G.ps[moving.p].n+' đang đi'}</h2>${rolling?'':`<p>Tung được ${G.rd[0]} + ${G.rd[1]}</p>`}`;return}
+ if(G.rd&&G.rd!==G.dice&&G.rd.join()!==G.dice.join())V?.dice(G.dice);V?.sync(G);G.ps.forEach((p,i)=>V?.out(i,p.out));
  const dif=G.ps.map((p,i)=>prev[i]===undefined?0:p.cash-prev[i]);prev=G.ps.map(p=>p.cash);if(dif[0]>0)SFX.up();else if(dif[0]<0)SFX.dn();
- $('ps').innerHTML=G.ps.map((p,i)=>`<div class="p ${i===actor(G)&&G.phase!=='over'?'on':''} ${p.out?'out':''}" style="--o:${COL[i]}"><div class="av">${tok(i)}</div><span>${p.n}</span><b>${p.cash}</b><small>${p.out?'Đã phá sản':'Tổng '+worth(G,i)+(p.jail?', bị giữ xe':'')+(p.free?', có giấy ra trạm':'')}</small><div class="pips">${owns(G,i).map(j=>`<s title="${C[j].n}" style="--g:${C[j].k==='st'?'#71878a':GR[C[j].g].c}"></s>`).join('')}</div>${dif[i]?`<i class="fl ${dif[i]>0?'up':'dn'}">${dif[i]>0?'+':''}${dif[i]}</i>`:''}</div>`).join('');
+ $('ps').innerHTML=G.ps.map((p,i)=>`<div class="p ${i===actor(G)&&G.phase!=='over'?'on':''} ${p.out?'out':''}" style="--o:${COL[i]}"><div class="av">${tok(i)}</div><span>${p.n}</span><b>${p.cash}</b><small>${p.out?'Đã phá sản':'Tổng '+worth(G,i)+(p.jail?', đang ở tù':'')+(p.free?', có thẻ ra tù':'')}</small><div class="pips">${owns(G,i).map(j=>`<s title="${C[j].n}" style="--g:${gc(j)}"></s>`).join('')}</div>${dif[i]?`<i class="fl ${dif[i]>0?'up':'dn'}">${dif[i]>0?'+':''}${dif[i]}</i>`:''}</div>`).join('');
  $('log').innerHTML=`<li><b>Vòng ${G.round}${G.limit?'/'+G.limit:''}</b></li>`+G.log.slice(0,5).map(x=>`<li>${x}</li>`).join('');
  const had=$('say').contains(document.activeElement);$('say').innerHTML=panel();if(had||document.activeElement===document.body)$('say').querySelector('button:not(:disabled)')?.focus({preventScroll:true})}
-function panel(){const me=G.ps[0],p=G.ps[actor(G)],card=G.card?`<p><b>Thẻ Cơ duyên:</b> ${G.card}</p>`:'',note=G.note?`<p>${G.note}</p>`:'';
+function panel(){const me=G.ps[0],p=G.ps[actor(G)],card=G.card?`<p><b>${G.cn||'Cơ hội'}:</b> ${G.card}</p>`:'',note=G.note?`<p>${G.note}</p>`:'';
  if(G.phase==='over'||me.out){const r=G.ps.map((q,i)=>i).sort((a,b)=>worth(G,b)-worth(G,a));return`<h2>${me.out?'Bạn đã phá sản':G.win===0?'Bạn thắng!':G.ps[G.win].n+' thắng'}</h2><p>${r.map(i=>`${G.ps[i].n}: ${worth(G,i)}`).join('<br>')}</p><div class="row">${B('new','Chơi ván mới','go')}</div>`}
- if(G.auc){const a=G.auc,c=C[a.i],h=`<h2>Đấu giá ${c.n}</h2><p>Giá gốc ${c.price}. ${a.lead===null?'Chưa ai trả giá.':`${G.ps[a.lead].n} đang trả <b>${a.bid}</b>.`}</p>`;
-  return h+(actor(G)?`<p>${p.n} đang cân nhắc…</p>`:`<div class="row">${[10,50,100].map(d=>B('bid','Trả '+(a.bid+d),d===10?'go':'',a.bid+d>me.cash,`data-n="${a.bid+d}"`)).join('')}${B('fold','Bỏ')}</div>`)}
- if(G.offer){const o=G.offer;if(actor(G))return`<h2>${p.n} đang xem đề nghị</h2><p>${G.ps[o.from].n} đưa ${offText(G,o)}</p>`;
-  const l=(x,m)=>[...x.map(i=>C[i].n+(G.mo[i]?' (đang cầm cố)':'')),...(m>0?[m+' tiền']:[])].join(', ')||'không gì';return`<h2>${G.ps[o.from].n} muốn trao đổi</h2><p>Bạn nhận: <b>${l(o.give,o.cash)}</b><br>Bạn đưa: <b>${l(o.get,-o.cash)}</b></p><div class="row">${B('yes','Đồng ý','go')}${B('no','Từ chối')}</div>`}
- if(actor(G))return`<h2>Lượt của ${p.n}</h2>${card||'<p>Đang tính nước đi…</p>'}${note}`;
  const more=B('assets','Đất của tôi')+B('trade','Trao đổi');
- if(G.phase==='roll')return me.jail?`<h2>Bạn đang bị giữ xe</h2><p>Lần thử ${me.jail}/3. Đổ đôi để ra, hoặc nộp phạt.</p><div class="row">${B('roll','Thử đổ đôi','go')}${B('pay','Trả '+FINE,'',me.cash<FINE)}${me.free?B('pass','Dùng giấy ra trạm'):''}</div>`:`<h2>${G.again?'Đổ đôi, đi tiếp!':'Lượt của bạn'}</h2>${card}${note}<div class="row">${B('roll','Tung xúc xắc','go')}${more}</div>`;
- if(G.phase==='buy'){const c=C[me.pos],s=me.cash<c.price,b=Math.round(c.price*.09),l=c.k==='land',q=l?[['Đất',b],...[1,2,3].map(k=>[k+' nhà',b*MUL[k]]),['K.sạn',b*MUL[4]]]:[1,2,3,4].map(k=>[k+' bến',25*2**(k-1)]);return`<div class="deed" style="--g:${l?GR[c.g].c:'#4d6669'}"><h2>${c.n}</h2><div style="grid-template-columns:repeat(${q.length},1fr)">${q.map(([a,v])=>`<span>${a}<b>${v}</b></span>`).join('')}</div></div>${card}<p>${l?`Nhóm ${GR[c.g].n}, bạn có ${GI[c.g].filter(j=>G.own[j]===0).length}/3.`:`Bạn có ${ST.filter(j=>G.own[j]===0).length}/4 bến.`}${s?' Bạn thiếu tiền, có thể cầm cố đất khác.':''}</p><div class="row">${B('buy','Mua '+c.price,'go',s)}${B('skip','Đấu giá')}${s?B('assets','Đất của tôi'):''}</div>`}
- if(G.phase==='debt')return`<h2>Bạn cần trả ${G.debt.amt}</h2><p>${G.debt.why[0].toUpperCase()+G.debt.why.slice(1)}. Bạn đang có ${me.cash}.</p><div class="row">${me.cash>=G.debt.amt?B('settle','Trả nợ','go'):raise(G)?B('auto','Tự xoay tiền','go')+B('assets','Tự chọn đất'):B('quit','Tuyên bố phá sản','go')}</div>`;
+ if(held())return`<h2>Bạn chen vào lượt</h2><p>${G.phase==='debt'?`${p.n} đang nợ ${G.debt.amt}, dễ mua được đất giá tốt.`:`Đang là lượt của ${p.n}.`} Bạn có thể xây, bán nhà, cầm cố, chuộc hoặc rủ trao đổi.</p>${note}<div class="row">${B('cont','Cho chơi tiếp','go')}${more}</div>`;
+ if(G.place)return actor(G)?`<h2>${p.n} đang chọn chỗ xây</h2>`:`<h2>Chọn chỗ xây ${G.place.b?'khách sạn':'nhà'}</h2><p>Bạn thắng đấu giá với ${G.place.cost}.</p><div class="row">${spots(G,0,G.place.b).map(i=>B('place',C[i].n,'',0,`data-i="${i}"`)).join('')}</div>`;
+ if(G.auc?.b!==undefined){const a=G.auc,t=a.b?'khách sạn':'nhà';return`<h2>Đấu giá 1 ${t}</h2><p>Kho chỉ còn ${stock(G)[a.b]} ${t}. ${G.ps[a.lead].n} đang trả <b>${a.bid}</b>.</p>`+(actor(G)?`<p>${p.n} đang cân nhắc…</p>`:`<div class="row">${[10,50].map(d=>B('bid','Trả '+(a.bid+d),d===10?'go':'',a.bid+d>me.cash,`data-n="${a.bid+d}"`)).join('')}${B('fold','Bỏ')}</div>`)}
+ if(G.auc){const a=G.auc,c=C[a.i],h=`<h2>Đấu giá ${c.n}</h2><p>Giá gốc ${c.price}. ${a.lead===null?'Chưa ai trả giá.':`${G.ps[a.lead].n} đang trả <b>${a.bid}</b>.`}</p>`;
+  return h+(actor(G)?`<p>${p.n} đang cân nhắc…</p>`:`<div class="row">${(MD==='std'?[1,10,50,100]:[10,50,100]).map(d=>B('bid','Trả '+(a.bid+d),d===10?'go':'',a.bid+d>me.cash,`data-n="${a.bid+d}"`)).join('')}${B('fold','Bỏ')}${MD==='std'?B('assets','Đất của tôi'):''}</div>`)}
+ if(G.offer){const o=G.offer;if(actor(G))return`<h2>${p.n} đang xem đề nghị</h2><p>${G.ps[o.from].n} đưa ${offText(G,o)}</p>`;
+  const f1=fee(G,o.give),l=(x,m,f)=>[...x.map(i=>C[i].n+(G.mo[i]?' (đang cầm cố)':'')),...(f?[f+' thẻ ra tù']:[]),...(m>0?[m+' tiền']:[])].join(', ')||'không gì';return`<h2>${G.ps[o.from].n} muốn trao đổi</h2><p>Bạn nhận: <b>${l(o.give,o.cash,o.gc)}</b><br>Bạn đưa: <b>${l(o.get,-o.cash,o.tc)}</b>${f1?`<br>Phí nhận đất cầm cố: ${f1}`:''}</p><div class="row">${B('yes','Đồng ý','go')}${B('no','Từ chối')}</div>`}
+ if(actor(G))return`<h2>Lượt của ${p.n}</h2>${card||'<p>Đang tính nước đi…</p>'}${note}`;
+ if(G.phase==='roll')return me.jail?`<h2>Bạn đang ở tù</h2><p>Lần thử ${me.jail}/3. Đổ đôi để ra, hoặc nộp phạt.</p><div class="row">${B('roll','Thử đổ đôi','go')}${B('pay','Trả '+FINE,'',me.cash<FINE)}${me.free?B('pass','Dùng thẻ ra tù'):''}</div>`:`<h2>${G.again?'Đổ đôi, đi tiếp!':'Lượt của bạn'}</h2>${card}${note}<div class="row">${B('roll','Tung xúc xắc','go')}${more}</div>`;
+ if(G.phase==='buy'){const c=C[me.pos],s=me.cash<c.price,l=c.k==='land',q=l?Array.from({length:TOP+1},(_,k)=>[k===TOP?'K.sạn':k?k+' nhà':'Đất',rentOf(me.pos,k)]):c.k==='ut'?[['Có 1 ô','4 × xúc xắc'],['Có cả 2 ô','10 × xúc xắc']]:[1,2,3,4].map(k=>[k+' bến',25*2**(k-1)]);return`<div class="deed" style="--g:${l?GR[c.g].c:'#4d6669'}"><h2>${c.n}</h2><div style="grid-template-columns:repeat(${q.length},1fr)">${q.map(([a,v])=>`<span>${a}<b>${v}</b></span>`).join('')}</div></div>${card}<p>${l?`Nhóm ${GR[c.g].n}, bạn có ${GI[c.g].filter(j=>G.own[j]===0).length}/${GI[c.g].length}.`:c.k==='ut'?`Bạn có ${UT.filter(j=>G.own[j]===0).length}/2 ô dịch vụ.`:`Bạn có ${ST.filter(j=>G.own[j]===0).length}/4 bến.`}${s?' Bạn thiếu tiền, có thể cầm cố đất khác.':''}</p><div class="row">${B('buy','Mua '+c.price,'go',s)}${B('skip','Đấu giá')}${MD==='std'?more:s?B('assets','Đất của tôi'):''}</div>`}
+ if(G.phase==='debt')return`<h2>Bạn cần trả ${G.debt.amt}</h2><p>${G.debt.why[0].toUpperCase()+G.debt.why.slice(1)}. Bạn đang có ${me.cash}.</p><div class="row">${me.cash>=G.debt.amt?B('settle','Trả nợ','go'):raise(G)?B('auto','Tự xoay tiền','go')+B('assets','Tự chọn đất'):B('quit','Tuyên bố phá sản','go')}${MD==='std'&&owns(G,0).length?B('trade','Trao đổi'):''}</div>`;
  return`<h2>Xong nước đi</h2>${card}${note}<div class="row">${B('end','Kết thúc lượt','go')}${more}</div>`}
+const got=()=>MD==='std'&&G.turn!==0&&owns(G,0).some(i=>G.mo[i]===2);
 const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(G))}catch{}};
-function go(a){const r=act(G,a);if(!r)return r;if(a.t==='roll'){rolling=true;const ms=1150*Math.max(.45,spd);if(eye(G.turn))V?.view('dice');V?.roll(G.dice,ms);SFX.dice();clearTimeout(T);render();T=setTimeout(()=>{rolling=false;tick()},ms+320*spd)}else{if(a.t==='build')SFX.build();if(G.phase==='over')SFX.win();tick()}return r}
+function go(a){const r=act(G,a);if(!r)return r;if(a.t==='roll'){rolling=true;const ms=1150*Math.max(.45,spd);if(eye(G.turn))V?.view('dice');V?.roll(G.rd,ms);SFX.dice();clearTimeout(T);render();T=setTimeout(()=>{rolling=false;tick()},ms+320*spd)}else{if(a.t==='yes'&&got())pause=1;if(/build|place/.test(a.t))SFX.build();if(G.phase==='over')SFX.win();tick()}return r}
 function tick(){clearTimeout(T);if(!moving&&G.tr.length){moving=G.tr.shift()}
- if(moving){const m=moving;if(disp[m.p]!==m.to){const ms=(m.jump?800:250)*spd;disp[m.p]=m.jump?m.to:(disp[m.p]+1)%N;if(eye(m.p))V?.view('cell',disp[m.p]);V?.hop(m.p,disp[m.p],ms,m.jump);SFX.step();render();T=setTimeout(tick,ms+25);return}moving=null;if(G.tr.length){T=setTimeout(tick,350*spd);return}}
- render();store();if(G.phase==='over'||G.ps[0].out){V?.view('all');return}if(actor(G)===0){if(G.phase==='roll'&&!G.offer&&follow)V?.view('all');return}
- T=setTimeout(()=>go(ai(G)),(G.auc?450:900)*spd)}
-function start(g){clearTimeout(T);G=g;G.tr=[];moving=null;rolling=false;prev=[];disp=G.ps.map(p=>p.pos);V?.start(G,disp);V?.dice(G.dice);tick()}
+ if(moving){const m=moving;if(disp[m.p]!==m.to){const ms=(m.jump?800:250)*spd;disp[m.p]=m.jump?m.to:(disp[m.p]+(m.back?N-1:1))%N;if(eye(m.p))V?.view('cell',disp[m.p]);V?.hop(m.p,disp[m.p],ms,m.jump);SFX.step();render();T=setTimeout(tick,ms+25);return}moving=null;if(G.tr.length){T=setTimeout(tick,350*spd);return}}
+ render();store();if(G.phase==='over'||G.ps[0].out){V?.view('all');return}if(actor(G)===0){if(G.turn===0)pause=0;if(G.phase==='roll'&&!G.offer&&!G.auc&&follow)V?.view('all');return}
+ if(pause===1&&!G.offer&&!G.auc&&!G.place){pause=2;render()}if(held())return;
+ T=setTimeout(()=>{if(!go(ai(G)))go({t:'end'})},(G.auc?450:900)*spd)}
+function start(g){clearTimeout(T);G=g;setMode(g.mode||'quick');G.tr=[];moving=null;rolling=false;pause=0;prev=[];disp=G.ps.map(p=>p.pos);V?.start(G,disp);V?.dice(G.dice);tick()}
 const D=$('dlg'),open=h=>{D.innerHTML=h+`<div class="row">${B('close','Đóng')}</div>`;if(!D.open)D.showModal()};
-const acts=i=>manage()&&G.own[i]===0?[['build','Xây '+(C[i].g!==undefined?GR[C[i].g].h:'')],['sell','Bán nhà'],['mort','Cầm cố +'+C[i].price/2],['free','Chuộc '+redeem(i)]].filter(([t])=>can[t](G,0,i)).map(([t,x])=>B(t,x,'',0,`data-i="${i}"`)).join(''):'';
+const acts=i=>manage()&&G.own[i]===0?[['build','Xây '+(C[i].g!==undefined?GR[C[i].g].h:'')],['sell','Bán nhà'],['mort','Cầm cố +'+C[i].price/2],['free','Chuộc '+redeem(G,i)]].filter(([t])=>can[t](G,0,i)).map(([t,x])=>B(t,x,'',0,`data-i="${i}"`)).join(''):'';
 let view=null;
-function assets(){view=assets;const l=owns(G,0);open(`<h2>Đất của tôi</h2><p>Tiền mặt ${G.ps[0].cash}. Có đủ 3 ô cùng nhóm thì được xây nhà, và phải xây đều các ô.</p>`+(l.map(i=>`<div class="it"><span><i class="sw" style="--g:${C[i].k==='st'?'#71878a':GR[C[i].g].c}"></i>${C[i].n}<br><small>${G.mo[i]?'Đang cầm cố':'Thuê '+rent(G,i)}${G.lv[i]===4?', khách sạn':G.lv[i]?`, ${G.lv[i]} nhà`:''}</small></span>${acts(i)}</div>`).join('')||'<p>Bạn chưa có ô đất nào.</p>'))}
+function assets(){view=assets;const l=owns(G,0);open(`<h2>Đất của tôi</h2><p>Tiền mặt ${G.ps[0].cash}. Có đủ các ô cùng nhóm thì được xây nhà, và phải xây đều.${MD==='std'?` Ngân hàng còn ${stock(G)[0]} nhà, ${stock(G)[1]} khách sạn.`:''}</p>`+(l.map(i=>`<div class="it"><span><i class="sw" style="--g:${gc(i)}"></i>${C[i].n}<br><small>${G.mo[i]?'Đang cầm cố':'Thuê '+rent(G,i)}${G.lv[i]===TOP?', khách sạn':G.lv[i]?`, ${G.lv[i]} nhà`:''}</small></span>${acts(i)}</div>`).join('')||'<p>Bạn chưa có ô đất nào.</p>'))}
 function info(i){view=()=>info(i);const c=C[i],o=G.own[i],r=(a,b)=>`<div class="rt"><span>${a}</span><b>${b}</b></div>`;let h=`<h2>${c.n}</h2>`;
- if(c.k==='land'){const b=Math.round(c.price*.09);h+=`<p><i class="sw" style="--g:${GR[c.g].c}"></i>Nhóm ${GR[c.g].n}: ${GI[c.g].map(j=>C[j].n).join(', ')}</p>`+r('Giá mua',c.price)+r('Thuê đất trống',b)+r('Đủ nhóm, chưa xây',b*2)+[1,2,3].map(k=>r(k+' nhà',b*MUL[k])).join('')+r('Khách sạn',b*MUL[4])+r('Giá xây mỗi bậc',GR[c.g].h)}
- else if(c.k==='st')h+=r('Giá mua',150)+[1,2,3,4].map(k=>r(`Chủ có ${k} bến`,25*2**(k-1))).join('');
- else h+=`<p>${{go:'Đi qua hoặc dừng ở đây nhận '+SALARY+'.',jail:'Đi ngang thì không sao. Bị giữ xe thì phải đổ đôi hoặc nộp phạt.',rest:'Nghỉ chân, không mất gì.',goj:'Dừng ở đây là bị đưa thẳng về Trạm giữ xe.',tax:'Nộp '+c.amt+'.',card:'Rút ngẫu nhiên một thẻ may rủi.'}[c.k]}</p>`;
+ if(c.k==='land'){h+=`<p><i class="sw" style="--g:${GR[c.g].c}"></i>Nhóm ${GR[c.g].n}: ${GI[c.g].map(j=>C[j].n).join(', ')}</p>`+r('Giá mua',c.price)+r('Thuê đất trống',rentOf(i,0))+r('Đủ nhóm, chưa xây',rentOf(i,0)*2)+Array.from({length:TOP},(_,k)=>r(k+1===TOP?'Khách sạn':k+1+' nhà',rentOf(i,k+1))).join('')+r('Giá xây mỗi bậc',GR[c.g].h)}
+ else if(c.k==='ut')h+=r('Giá mua',150)+r('Chủ có 1 ô','4 × xúc xắc')+r('Chủ có cả 2 ô','10 × xúc xắc');
+ else if(c.k==='st')h+=r('Giá mua',c.price)+[1,2,3,4].map(k=>r(`Chủ có ${k} bến`,25*2**(k-1))).join('');
+ else h+=`<p>${{go:'Đi qua hoặc dừng ở đây nhận '+SALARY+'.',jail:'Đi ngang chỉ là thăm tù. Bị vào tù thì phải đổ đôi, nộp phạt hoặc dùng thẻ.',rest:'Nghỉ chân, không mất gì.',goj:'Dừng ở đây là vào tù ngay, không nhận tiền qua Xuất phát.',tax:'Nộp '+c.amt+'.',card:'Rút một thẻ '+c.n+'.'}[c.k]}</p>`;
  if(c.price)h+=r('Chủ sở hữu',o===null?'Chưa có':G.ps[o].n+(G.mo[i]?' (cầm cố)':''))+`<div class="row">${acts(i)}</div>`;open(h)}
 let tw=1;
-function trade(){view=null;const al=G.ps.flatMap((p,i)=>i&&!p.out?[i]:[]);if(!al.includes(tw))tw=al[0];const li=(w,n)=>owns(G,w).map(i=>`<label><input type="checkbox" id="${n}${i}" name="${n}" value="${i}" ${built(G,i)?'disabled':''}><span><i class="sw" style="--g:${C[i].k==='st'?'#71878a':GR[C[i].g].c}"></i>${C[i].n}${G.mo[i]?' (cầm cố)':''}</span></label>`).join('')||'<p>Chưa có đất.</p>';
- open(`<h2>Đề nghị trao đổi</h2><div class="f"><label for="tw">Với ai</label><select id="tw">${al.map(i=>`<option value="${i}" ${i===tw?'selected':''}>${G.ps[i].n}, có ${G.ps[i].cash}</option>`).join('')}</select></div><div class="two"><div><h3>Bạn đưa</h3>${li(0,'g')}<label for="mg">Tiền</label><input id="mg" type="number" min="0" step="10" value="0"></div><div><h3>Bạn nhận</h3>${li(tw,'t')}<label for="mt">Tiền</label><input id="mt" type="number" min="0" step="10" value="0"></div></div><p id="te" role="status"></p><div class="row">${B('send','Gửi đề nghị','go')}</div>`)}
-function setup(){view=null;open(`<h2>Ván mới</h2><div class="f"><label for="sn">Số đối thủ máy</label><select id="sn"><option>1</option><option selected>2</option><option>3</option></select></div><div class="f"><label for="sl">Độ khó</label><select id="sl"><option value="0">Dễ</option><option value="1" selected>Vừa</option><option value="2">Khó</option></select></div><div class="f"><label for="sr">Kết thúc</label><select id="sr"><option value="25">Sau 25 vòng, ai giàu nhất thắng</option><option value="0">Đến khi chỉ còn một người</option></select></div><p>Ván đang chơi sẽ bị thay thế.</p><div class="row">${B('begin','Bắt đầu','go')}</div>`)}
-function rules(){view=null;open(`<h2>Luật chơi</h2><p>Mỗi người có 1200. Tung hai xúc xắc và đi theo tổng số. Đổ đôi được đi tiếp, đổ đôi ba lần liền thì bị giữ xe.</p><p>Dừng ở đất trống: mua, hoặc đem đấu giá cho mọi người. Dừng ở đất của người khác: trả tiền thuê.</p><p>Đủ 3 ô cùng nhóm thì tiền thuê gấp đôi và được xây nhà. Xây đều các ô, bậc thứ tư là khách sạn.</p><p>Thiếu tiền thì bán nhà (được nửa giá) hoặc cầm cố đất (được nửa giá, chuộc lại 55%). Không trả nổi là phá sản.</p><p>Bấm vào ô bất kỳ trên bàn để xem giá thuê. Kéo để xoay bàn, cuộn hoặc chụm hai ngón để phóng to. Ván cờ tự lưu trên trình duyệt này.</p>`)}
+function trade(){view=null;const al=G.ps.flatMap((p,i)=>i&&!p.out?[i]:[]);if(!al.includes(tw))tw=al[0];const cf=(w,id)=>MD==='std'&&G.ps[w].free?`<label for="${id}">Thẻ ra tù (có ${G.ps[w].free})</label><input id="${id}" type="number" min="0" max="${G.ps[w].free}" value="0">`:'';const li=(w,n)=>owns(G,w).map(i=>`<label><input type="checkbox" id="${n}${i}" name="${n}" value="${i}" ${built(G,i)?'disabled':''}><span><i class="sw" style="--g:${gc(i)}"></i>${C[i].n}${G.mo[i]?' (cầm cố)':''}</span></label>`).join('')||'<p>Chưa có đất.</p>';
+ open(`<h2>Đề nghị trao đổi</h2><div class="f"><label for="tw">Với ai</label><select id="tw">${al.map(i=>`<option value="${i}" ${i===tw?'selected':''}>${G.ps[i].n}, có ${G.ps[i].cash}</option>`).join('')}</select></div><div class="two"><div><h3>Bạn đưa</h3>${li(0,'g')}${cf(0,'cg')}<label for="mg">Tiền</label><input id="mg" type="number" min="0" step="10" value="0"></div><div><h3>Bạn nhận</h3>${li(tw,'t')}${cf(tw,'ct')}<label for="mt">Tiền</label><input id="mt" type="number" min="0" step="10" value="0"></div></div><p id="te" role="status"></p><div class="row">${B('send','Gửi đề nghị','go')}</div>`)}
+function setup(){view=null;open(`<h2>Ván mới</h2><div class="f"><label for="sm">Bàn cờ</label><select id="sm"><option value="std">Luật chuẩn, 40 ô</option><option value="quick">Chơi nhanh, 32 ô</option></select></div><div class="f"><label for="sn">Số đối thủ máy</label><select id="sn"><option>1</option><option selected>2</option><option>3</option></select></div><div class="f"><label for="sl">Độ khó</label><select id="sl"><option value="0">Dễ</option><option value="1" selected>Vừa</option><option value="2">Khó</option></select></div><div class="f"><label for="sr">Kết thúc</label><select id="sr"><option value="0">Đến khi chỉ còn một người</option><option value="25">Sau 25 vòng, ai giàu nhất thắng</option></select></div><p>Ván đang chơi sẽ bị thay thế.</p><div class="row">${B('begin','Bắt đầu','go')}</div>`)}
+function rules(){view=null;const q=MD==='std';open(`<h2>Luật chơi</h2><p>${q?'Luật chuẩn, 40 ô':'Chơi nhanh, 32 ô'}. Mỗi người có ${MODES[MD].cash}, đi qua Xuất phát nhận ${SALARY}. Đổ đôi được đi tiếp, đổ đôi ba lần liền thì vào tù.</p><p>Dừng ở đất trống: mua, hoặc đem đấu giá cho mọi người. Dừng ở đất của người khác: trả tiền thuê.</p><p>Đủ nhóm thì tiền thuê đất trống gấp đôi và được xây nhà. Xây đều các ô, sau ${TOP-1} nhà là khách sạn.${q?' Ngân hàng chỉ có 32 nhà và 12 khách sạn; nhiều người cùng muốn xây mà kho không đủ thì đấu giá từng căn.':''}</p>${q?'<p>Bất cứ lúc nào, kể cả trong lượt người khác, bạn được xây, bán nhà, cầm cố, chuộc đất và rủ trao đổi: bấm <b>Chen vào lượt</b>. Thẻ ra tù cũng trao đổi được. Đang nợ vẫn được bán đất cho người khác để xoay tiền.</p>':''}<p>Ở tù: đổ đôi để ra, trả ${FINE}, hoặc dùng thẻ. Sau ba lần không ra được thì phải trả ${FINE} rồi đi.</p><p>Thiếu tiền thì bán nhà (nửa giá) hoặc cầm cố đất (nửa giá, chuộc thêm 10%).${q?' Nhận đất đang cầm cố phải trả ngay 10%, chuộc luôn thì chỉ thêm tiền gốc, để sau mới chuộc thì trả 10% lần nữa. Phá sản vì nợ ngân hàng thì đất đem đấu giá.':''}</p><p>Bấm vào ô bất kỳ để xem giá thuê. Kéo để xoay bàn, cuộn hoặc chụm hai ngón để phóng to. Ván cờ tự lưu trên trình duyệt này.</p>`)}
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
  const t=b.dataset.a;if(!t)return;if(t==='close')return D.close();if(t==='new')return setup();if(t==='rules')return rules();if(t==='info')return info(+b.dataset.i);
- if(t==='begin'){const g=newGame(+$('sn').value,+$('sl').value,+$('sr').value);D.close();return start(g)}
- if(!human())return;if(t==='assets')return assets();if(t==='trade')return trade();
+ if(t==='begin'){const g=newGame(+$('sn').value,+$('sl').value,+$('sr').value,$('sm').value);D.close();return start(g)}
+ if(t==='cont'){pause=0;return tick()}if(!human())return;if(held()&&!/^(assets|trade|send|build|sell|mort|free)$/.test(t))return;if(t==='assets')return assets();if(t==='trade')return trade();
  if(t==='auto'){let r;while(G.phase==='debt'&&G.ps[0].cash<G.debt.amt&&(r=raise(G)))act(G,r);return tick()}
- if(t==='send'){const pick=n=>[...D.querySelectorAll(`[name=${n}]:checked`)].map(x=>+x.value),m=i=>Math.max(0,Math.floor(+$(i).value||0));
-  if(go({t:'offer',to:tw,give:pick('g'),get:pick('t'),cash:m('mg')-m('mt')})){D.close()}else $('te').textContent='Chưa gửi được: chọn ít nhất một ô đất và kiểm tra hai bên có đủ tiền.';return}
- if(go({t,i:+b.dataset.i,n:+b.dataset.n})&&D.open&&view)view()});
+ if(t==='send'){const pick=n=>[...D.querySelectorAll(`[name=${n}]:checked`)].map(x=>+x.value),m=i=>Math.max(0,Math.floor(+$(i)?.value||0));
+  if(go({t:'offer',...(MD==='std'?{w:0,gc:m('cg'),tc:m('ct')}:{}),to:tw,give:pick('g'),get:pick('t'),cash:m('mg')-m('mt')})){D.close()}else $('te').textContent='Chưa gửi được: chọn ít nhất một món và kiểm tra hai bên có đủ tiền (kể cả 10% khi nhận đất cầm cố).';return}
+ if(go({t,i:+b.dataset.i,n:+b.dataset.n,...(MD==='std'&&ANY.test(t)?{w:0}:{})})&&D.open&&view)view()});
 D.addEventListener('change',e=>{if(e.target.id==='tw'){tw=+e.target.value;trade()}});
 D.addEventListener('close',()=>{view=null});
 const keep=()=>{try{localStorage.setItem(KEY+'o',JSON.stringify({spd,follow,snd}))}catch{}},marks=()=>{$('bCam').setAttribute('aria-pressed',follow);$('bSnd').setAttribute('aria-pressed',snd)};
-function all(){view=null;open(`<h2>Các ô trên bàn</h2>`+C.map((c,i)=>c.price?`<div class="it"><span><i class="sw" style="--g:${c.k==='st'?'#71878a':GR[c.g].c}"></i>${c.n}<br><small>${G.own[i]===null?'Chưa có chủ, giá '+c.price:G.ps[G.own[i]].n+(G.mo[i]?', cầm cố':', thuê '+rent(G,i))}</small></span><button data-a="info" data-i="${i}">Xem</button></div>`:'').join(''))}
+function all(){view=null;open(`<h2>Các ô trên bàn</h2>`+C.map((c,i)=>c.price?`<div class="it"><span><i class="sw" style="--g:${gc(i)}"></i>${c.n}<br><small>${G.own[i]===null?'Chưa có chủ, giá '+c.price:G.ps[G.own[i]].n+(G.mo[i]?', cầm cố':', thuê '+rent(G,i))}</small></span><button data-a="info" data-i="${i}">Xem</button></div>`:'').join(''))}
 function options(){view=null;open(`<h2>Tùy chọn</h2><div class="f"><label for="speed">Tốc độ</label><select id="speed">${[[1.6,'Chậm'],[1,'Thường'],[.35,'Nhanh']].map(([v,n])=>`<option value="${v}" ${v===spd?'selected':''}>${n}</option>`).join('')}</select></div><div class="row">${B('new','Ván mới','go')}${B('rules','Luật chơi')}</div>`)}
-$('bAll').onclick=all;$('bSet').onclick=options;$('bCam').onclick=()=>{follow=!follow;if(!follow)V?.view('all');marks();keep()};$('bSnd').onclick=()=>{snd=!snd;marks();keep()};
+$('cut').onclick=()=>{pause=pause===1?0:1;if(moving||rolling)render();else tick()};$('bAll').onclick=all;$('bSet').onclick=options;$('bCam').onclick=()=>{follow=!follow;if(!follow)V?.view('all');marks();keep()};$('bSnd').onclick=()=>{snd=!snd;marks();keep()};
 D.addEventListener('change',e=>{if(e.target.id==='speed'){spd=+e.target.value;keep()}});
-const good=g=>g&&g.own?.length===N&&g.ps?.length>1;
-function boot(d){let g=d?.G;try{g=good(g)?g:JSON.parse(localStorage.getItem(KEY));const o=JSON.parse(localStorage.getItem(KEY+'o')||'{}');spd=o.spd||1;follow=o.follow!==false;snd=o.snd!==false;marks()}catch{}start(good(g)?g:newGame(2,1,25))}
-try{V=makeScene($('cv'),i=>info(i))}catch(e){console.warn(e);G=null;$('hud').insertAdjacentHTML('beforeend','<p style="grid-row:3;color:#fff">Trình duyệt này không mở được đồ họa 3D (WebGL). Bạn vẫn chơi được, xem bàn cờ bằng nút Các ô.</p>')}
+const good=g=>g&&g.own?.length===MODES[g.mode||'quick']?.C.length&&g.ps?.length>1;
+function boot(d){let g=d?.G;try{g=good(g)?g:JSON.parse(localStorage.getItem(KEY));const o=JSON.parse(localStorage.getItem(KEY+'o')||'{}');spd=o.spd||1;follow=o.follow!==false;snd=o.snd!==false;marks()}catch{}start(good(g)?g:newGame(2,1,0))}
+try{V=makeScene($('cv'),i=>info(i))}catch(e){console.warn(e);G=null;$('hud').insertAdjacentHTML('beforeend','<p style="grid-row:3;align-self:start;pointer-events:none;color:#fff">Trình duyệt này không mở được đồ họa 3D (WebGL). Bạn vẫn chơi được, xem bàn cờ bằng nút Các ô.</p>')}
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({G}));hot?.ready?hot.ready(boot):boot(hot?.data);
 }
 </script></body></html>
